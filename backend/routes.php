@@ -109,6 +109,7 @@ $router->get('/api/loans/quote', [LoanController::class, 'quote'], $members);
 $router->get('/api/me/loans', [LoanController::class, 'mine'], $members);
 $router->post('/api/loans', [LoanController::class, 'store'], $members);
 $router->get('/api/loans/{id}', [LoanController::class, 'show']);
+$router->get('/api/loans/{id}/form', [LoanController::class, 'form']);
 $router->post('/api/loans/{id}/guarantors', [LoanController::class, 'addGuarantor'], $members);
 $router->post('/api/loans/{id}/guarantors/{gid}/replace', [LoanController::class, 'replaceGuarantor']);
 $router->post('/api/loans/{id}/cancel', [LoanController::class, 'cancel']);
@@ -119,6 +120,7 @@ $router->post('/api/guarantees/{id}/decline', [LoanController::class, 'decline']
 
 // Loans - admins
 $router->get('/api/loans', [LoanController::class, 'index'], $admins);
+$router->get('/api/loan-forms', [LoanController::class, 'forms'], $admins);
 $router->post('/api/loans/{id}/approve', [LoanController::class, 'approve'], $admins);
 $router->post('/api/loans/{id}/reject', [LoanController::class, 'reject'], $admins);
 $router->post('/api/loans/{id}/disburse', [LoanController::class, 'disburse'], $edit('loans'));

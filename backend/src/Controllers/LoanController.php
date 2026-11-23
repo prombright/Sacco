@@ -144,7 +144,10 @@ final class LoanController
             $needed = Loans::coverNeeded($amount, $selfCover, $rules);
             $pledged = array_sum(array_column($guarantors, 'amount'));
             $people = Loans::guarantorsNeeded($needed, $rules);
-            if (count($guarantors) < $people) {
+            if ($needed === 0) {
+                // Borrowing within their own savings: no guarantors at all, nobody is asked
+                $guarantors = [];
+            } elseif (count($guarantors) < $people) {
                 $errors['guarantors'] = 'The loan is ' . number_format($needed / 100) . ' more than your savings: choose at least ' . ($people === 1 ? 'one guarantor' : "$people guarantors") . ' to cover it.';
             } elseif ($pledged < $needed) {
                 $errors['guarantors'] = 'Your guarantors\' amounts must add up to at least ' . number_format($needed / 100) . ' (the loan less your savings).';
@@ -441,11 +444,11 @@ final class LoanController
         });
         Audit::log('loan.disbursed', 'loan', (int) $loan['id'], ['on' => $date, 'reference' => $reference, 'fee' => Money::toDecimal($fee), 'fee_from_savings' => $fromSavings]);
         $offCheque = ($fromSavings ? 0 : $fee) + $cleared;
-        Notify::member((int) $loan['user_id'], 'loan_disbursed', 'Your loan has been paid out',
+        Notify::member((int) $loan['user_id'], 'loan_disbursed', 'Your loan has been paid out: your loan form is ready',
             'Cheque ' . $reference . ' for ' . Notify::money(Money::toDecimal(Money::fromDecimal($loan['amount']) - $offCheque)) . ' has been issued for loan ' . $loan['loan_no']
             . ($fromSavings && $fee && !$charged ? '. The ' . Notify::cents($fee) . ' processing fee was taken from your savings' : '')
             . ($cleared ? '. It first cleared the ' . Notify::cents($cleared) . ' still owed on your earlier loan' : '')
-            . '. Your repayment schedule starts now; see it under Loans.', '/loans/' . $loan['id']);
+            . '. Your repayment schedule starts now. Your loan form, approved by the SACCO, with the loan, its terms and when each payment is due, is ready on your loan page to download and keep.', '/loans/' . $loan['id'] . '?form=1');
         Response::ok(['loan' => $this->detail((int) $loan['id'])]);
     }
 
@@ -848,9 +851,18 @@ final class LoanController
             Response::error('You can\'t guarantee more than the loan itself (' . number_format($loanAmount / 100) . ').', 422, ['amount' => 'Too much']);
         }
 
-        Database::transaction(function (\PDO $db) use ($guarantee, $pledge) {
+        Database::transaction(function (\PDO $db) use ($guarantee, &$pledge) {
             if ($wait = Loans::guarantorWaitReason($db, (int) Auth::id(), '', true)) {
                 throw new LedgerException($wait);
+            }
+            if (!$guarantee['replaces_id']) {
+                // Nobody is held for more than the loan still needs: offering more covers the rest
+                $loan = $db->prepare('SELECT * FROM loans WHERE id = ? FOR UPDATE');
+                $loan->execute([$guarantee['loan_id']]);
+                $short = Loans::guaranteeShortfall($db, $loan->fetch());
+                if ($short && $short['amount'] > 0) {
+                    $pledge = min($pledge, $short['amount']);
+                }
             }
             // Lock the guarantor so two acceptances can't both spend the same free savings
             $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([Auth::id()]);
@@ -935,14 +947,18 @@ final class LoanController
 
     private function tellBorrower(int $loanId, string $text): void
     {
-        $stmt = Database::tenant()->prepare('SELECT user_id, status FROM loans WHERE id = ?');
+        $stmt = Database::tenant()->prepare('SELECT * FROM loans WHERE id = ?');
         $stmt->execute([$loanId]);
         $loan = $stmt->fetch();
         if (!$loan) {
             return;
         }
         if ($loan['status'] === 'pending_approval') {
-            $text .= ' All your guarantors have agreed, so it now goes to the SACCO office for approval.';
+            $text .= ' Your loan is now fully guaranteed, so it goes to the SACCO office for approval.';
+        } elseif ($loan['status'] === 'pending_guarantors' && ($short = Loans::guaranteeShortfall(Database::tenant(), $loan))) {
+            $text .= $short['unasked'] > 0
+                ? ' ' . Notify::cents($short['unasked']) . ' still needs a guarantor: open your loan and ask another member for it.'
+                : ' ' . Notify::cents($short['amount']) . ' is still to be guaranteed by the others you asked.';
         }
         Notify::member((int) $loan['user_id'], 'guarantor_answer', 'A guarantor answered', $text, '/loans/' . $loanId);
     }
@@ -1022,6 +1038,102 @@ final class LoanController
     }
 
     /** A percentage fee on an amount, rounded to whole currency units */
+    /**
+     * GET /api/loans/{id}/form - the loan form for a loan paid out in this system: the SACCO's
+     * letter to the borrower with the loan, who approved and paid it out, and the repayment plan
+     * as it was set at payout (the dates and amounts expected). The borrower and the office see it.
+     */
+    public function form(Request $request): never
+    {
+        $loan = $this->find((int) $request->param('id'));
+        $user = Auth::user();
+        if ((int) $loan['user_id'] !== (int) $user['id'] && !Roles::allows($user['role'], [Roles::ADMIN])) {
+            Response::error('Loan not found.', 404);
+        }
+        if (!$loan['disbursed_on'] || $loan['source'] === 'old_records') {
+            Response::error('A loan form is made once a loan approved here has been paid out.', 422);
+        }
+        Response::ok(['form' => self::formData(Database::tenant(), (int) $loan['id'])]);
+    }
+
+    /** GET /api/loan-forms?year=&q= (office) - every loan form issued, newest first */
+    public function forms(Request $request): never
+    {
+        $db = Database::tenant();
+        $where = ["l.disbursed_on IS NOT NULL", "l.source <> 'old_records'"];
+        $args = [];
+        $year = $request->string('year');
+        if (preg_match('/^\d{4}$/', $year)) {
+            $where[] = 'YEAR(l.disbursed_on) = ?';
+            $args[] = (int) $year;
+        }
+        $q = $request->string('q');
+        if ($q !== '') {
+            $where[] = '(u.full_name LIKE ? OR u.account_no LIKE ? OR l.loan_no LIKE ?)';
+            array_push($args, "%$q%", "%$q%", "%$q%");
+        }
+        $stmt = $db->prepare(
+            'SELECT l.id, l.loan_no, l.amount, l.months, l.disbursed_on, l.disbursement_ref, l.status, u.full_name AS borrower_name, u.account_no AS borrower_account_no,
+                    p.name AS product_name, ' . Roles::shownNameSql('a') . ' AS approved_by
+             FROM loans l JOIN users u ON u.id = l.user_id LEFT JOIN loan_products p ON p.id = l.product_id LEFT JOIN users a ON a.id = l.decided_by
+             WHERE ' . implode(' AND ', $where) . ' ORDER BY l.disbursed_on DESC, l.id DESC LIMIT 1000'
+        );
+        $stmt->execute($args);
+        $years = $db->query("SELECT DISTINCT YEAR(disbursed_on) FROM loans WHERE disbursed_on IS NOT NULL AND source <> 'old_records' ORDER BY 1 DESC")->fetchAll(\PDO::FETCH_COLUMN);
+        Response::ok(['forms' => array_map(fn ($r) => ['id' => (int) $r['id'], 'months' => (int) $r['months']] + $r, $stmt->fetchAll()), 'years' => array_map('intval', $years)]);
+    }
+
+    /** Everything the loan form shows */
+    public static function formData(\PDO $db, int $id): array
+    {
+        $stmt = $db->prepare(
+            'SELECT l.*, u.full_name AS borrower_name, u.account_no AS borrower_account_no, u.employee_no, u.department, u.position, u.phone, u.email,
+                    p.name AS product_name,
+                    ' . Roles::shownNameSql('a') . ' AS approved_by, a.role AS approved_role,
+                    ' . Roles::shownNameSql('d') . ' AS paid_by, d.role AS paid_role
+             FROM loans l JOIN users u ON u.id = l.user_id LEFT JOIN loan_products p ON p.id = l.product_id
+             LEFT JOIN users a ON a.id = l.decided_by LEFT JOIN users d ON d.id = l.disbursed_by WHERE l.id = ?'
+        );
+        $stmt->execute([$id]);
+        $l = $stmt->fetch();
+        // The plan as set at payout (later months may change as payments come in)
+        $i = $db->prepare('SELECT number, due_date, COALESCE(original_principal, principal) AS principal, COALESCE(original_interest, interest) AS interest FROM loan_installments WHERE loan_id = ? ORDER BY number');
+        $i->execute([$id]);
+        $balance = Money::fromDecimal($l['amount']);
+        $plan = [];
+        foreach ($i->fetchAll() as $r) {
+            $p = Money::fromDecimal($r['principal']);
+            $in = Money::fromDecimal($r['interest']);
+            $balance -= $p;
+            $plan[] = ['number' => (int) $r['number'], 'due_date' => $r['due_date'], 'principal' => Money::toDecimal($p), 'interest' => Money::toDecimal($in),
+                'total' => Money::toDecimal($p + $in), 'balance' => Money::toDecimal(max(0, $balance))];
+        }
+        $g = $db->prepare("SELECT u.full_name, u.account_no, g.amount FROM loan_guarantors g JOIN users u ON u.id = g.guarantor_id WHERE g.loan_id = ? AND g.status = 'accepted' ORDER BY g.id");
+        $g->execute([$id]);
+        return [
+            'loan_no' => $l['loan_no'],
+            'product_name' => $l['product_name'],
+            'amount' => $l['amount'],
+            'months' => (int) $l['months'],
+            'interest_rate_monthly' => rtrim(rtrim($l['interest_rate_monthly'], '0'), '.'),
+            'purpose' => $l['purpose'],
+            'applied_on' => substr((string) $l['created_at'], 0, 10),
+            'approved_on' => $l['decided_at'] ? substr($l['decided_at'], 0, 10) : null,
+            'approved_by' => $l['approved_by'],
+            'approved_role' => $l['approved_role'] ? Roles::label($l['approved_role']) : null,
+            'disbursed_on' => $l['disbursed_on'],
+            'paid_by' => $l['paid_by'],
+            'disbursement_ref' => $l['disbursement_ref'],
+            'processing_fee' => $l['processing_fee'],
+            'fee_from_savings' => (bool) $l['fee_from_savings'],
+            'settled_amount' => $l['settled_amount'],
+            'borrower' => ['name' => $l['borrower_name'], 'account_no' => $l['borrower_account_no'], 'employee_no' => $l['employee_no'],
+                'department' => $l['department'], 'position' => $l['position'], 'phone' => $l['phone'], 'email' => $l['email']],
+            'guarantors' => $g->fetchAll(),
+            'plan' => $plan,
+        ];
+    }
+
     private function find(int $id): array
     {
         $stmt = Database::tenant()->prepare('SELECT * FROM loans WHERE id = ?');
@@ -1161,6 +1273,7 @@ final class LoanController
             'purpose' => $l['purpose'],
             'status' => $l['status'],
             'decision_note' => $l['decision_note'],
+            'source' => $l['source'],
             'disbursed_on' => $l['disbursed_on'],
             'disbursement_ref' => $l['disbursement_ref'],
             'product_name' => $l['product_name'],
@@ -1173,7 +1286,7 @@ final class LoanController
             'closed_on' => $l['closed_on'],
             'created_at' => $l['created_at'],
             'position' => $position ? array_map(fn ($v) => is_int($v) ? Money::toDecimal($v) : $v, $position) : null,
-            'guarantee_shortfall' => $shortfall ? ['guarantors' => $shortfall['guarantors'], 'amount' => Money::toDecimal($shortfall['amount'])] : null,
+            'guarantee_shortfall' => $shortfall ? ['guarantors' => $shortfall['guarantors'], 'amount' => Money::toDecimal($shortfall['amount']), 'unasked' => Money::toDecimal($shortfall['unasked'])] : null,
             'borrower_credit' => Credit::standing($db, (int) $l['user_id']),
         ];
     }

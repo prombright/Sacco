@@ -4,7 +4,7 @@ import SkeletonRows from '@/components/SkeletonRows.vue'
 import { toast } from '@/toast'
 import AmountWords from '@/components/AmountWords.vue'
 import CreditBadge from '@/components/CreditBadge.vue'
-import { downloadGuaranteeForm, downloadLoanLetter, type GuaranteeFormData } from '@/documents'
+import { downloadGuaranteeForm, downloadLoanForm, downloadLoanLetter, type GuaranteeFormData, type LoanForm } from '@/documents'
 import MoneyAccountSelect from '@/components/MoneyAccountSelect.vue'
 import { ask } from '@/confirm'
 import { computed, reactive, ref, watch } from 'vue'
@@ -315,6 +315,22 @@ async function securityAction(x: LoanSecurity, action: 'return' | 'remove') {
 }
 
 const letter = () => downloadLoanLetter(loan.value!, { sacco: auth.sacco, user: auth.user?.full_name ?? null })
+
+/** The loan form, made once the loan is paid out (not for loans brought in from the old records) */
+const hasForm = computed(() => !!loan.value?.disbursed_on && loan.value.source !== 'old_records' && (isOwner.value || canAdmin.value))
+const makingLoanForm = ref(false)
+async function loanForm() {
+  if (!loan.value) return
+  makingLoanForm.value = true
+  try {
+    const { form } = await api.get<{ form: LoanForm }>(`/loans/${loan.value.id}/form`)
+    await downloadLoanForm(form, { sacco: auth.sacco, user: auth.user?.full_name ?? null })
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : 'The loan form couldn\'t be made.'
+  } finally {
+    makingLoanForm.value = false
+  }
+}
 </script>
 
 <template>
@@ -345,11 +361,27 @@ const letter = () => downloadLoanLetter(loan.value!, { sacco: auth.sacco, user: 
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button v-if="['approved', 'active', 'closed'].includes(loan.status) && (isOwner || auth.isAdmin)" type="button" class="btn-secondary" @click="letter">
+          <button v-if="loan.status === 'approved' && (isOwner || auth.isAdmin)" type="button" class="btn-secondary" @click="letter">
             <DocumentTextIcon class="h-4 w-4" aria-hidden="true" />Approval letter
           </button>
           <StatusBadge :label="loanStatus[loan.status].label" :style-class="loanStatus[loan.status].style" />
         </div>
+      </div>
+
+      <!-- The loan form: the SACCO's approved form, made when the loan was paid out -->
+      <div
+        v-if="hasForm"
+        class="card mt-5 flex flex-wrap items-center gap-4 p-4"
+        :class="route.query.form ? '!border-brand ring-2 ring-brand/15' : ''"
+      >
+        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><DocumentTextIcon class="h-6 w-6" aria-hidden="true" /></span>
+        <div class="min-w-0 flex-1 text-sm">
+          <p class="font-semibold">{{ isOwner ? 'Your loan form' : 'Loan form' }}</p>
+          <p class="text-gray-600">Approved by the SACCO: the loan, its terms, who approved and paid it out, and when each payment is due.</p>
+        </div>
+        <button type="button" class="btn-primary" :disabled="makingLoanForm" @click="loanForm">
+          {{ makingLoanForm ? 'Making it…' : 'Download loan form' }}
+        </button>
       </div>
 
       <!-- The repayment just recorded -->
@@ -513,11 +545,16 @@ const letter = () => downloadLoanLetter(loan.value!, { sacco: auth.sacco, user: 
             <button v-can="'loans'" v-if="loan.status === 'pending_guarantors'" type="button" class="btn-secondary" @click="openPaper()">Record a signed form</button>
           </div>
         </div>
-        <p v-if="loan.guarantee_shortfall" class="mt-1 text-sm text-amber-800">
-          Still needs
-          <template v-if="loan.guarantee_shortfall.guarantors">{{ loan.guarantee_shortfall.guarantors }} more guarantor{{ loan.guarantee_shortfall.guarantors === 1 ? '' : 's' }}</template>
-          <template v-if="loan.guarantee_shortfall.guarantors && Number(loan.guarantee_shortfall.amount) > 0"> and </template>
-          <template v-if="Number(loan.guarantee_shortfall.amount) > 0">{{ formatMoney(loan.guarantee_shortfall.amount) }} more in guarantees</template>.
+        <!-- A guarantor agreed to less (or declined): what is left, and asking someone for it -->
+        <div v-if="loan.guarantee_shortfall && Number(loan.guarantee_shortfall.unasked) > 0" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+          <p class="text-amber-900">
+            <span class="font-semibold">{{ formatMoney(loan.guarantee_shortfall.unasked) }} still needs a guarantor.</span>
+            {{ isOwner ? 'Ask another member to guarantee it.' : 'The borrower must ask another member.' }}
+          </p>
+          <button v-if="isOwner && loan.status === 'pending_guarantors'" type="button" class="btn-primary" @click="open('guarantor')">Ask another guarantor</button>
+        </div>
+        <p v-else-if="loan.guarantee_shortfall" class="mt-1 text-sm text-gray-600">
+          Waiting for the guarantors asked to answer: {{ formatMoney(loan.guarantee_shortfall.amount) }} still to be guaranteed.
         </p>
         <ul class="card mt-3 divide-y divide-gray-100">
           <li v-for="g in loan.guarantors" :key="g.id" class="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
@@ -976,10 +1013,13 @@ const letter = () => downloadLoanLetter(loan.value!, { sacco: auth.sacco, user: 
     <Modal v-if="dialog === 'guarantor' && loan" title="Ask another guarantor" @close="dialog = null">
       <form class="space-y-4" @submit.prevent="newGuarantor && act(`/loans/${loan.id}/guarantors`, { user_id: newGuarantor.id, amount: newGuarantor.amount })">
         <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>
+        <p v-if="loan.guarantee_shortfall && Number(loan.guarantee_shortfall.unasked) > 0" class="text-sm text-gray-700">
+          Still to be guaranteed: <span class="font-semibold tabular-nums">{{ formatMoney(loan.guarantee_shortfall.unasked) }}</span>. Choose a member to ask for it.
+        </p>
         <MemberPicker
           v-if="!newGuarantor"
           :exclude="(loan.guarantors ?? []).filter((g) => g.status !== 'declined').map((g) => g.guarantor_id)"
-          @pick="newGuarantor = { ...$event, amount: loan.guarantee_shortfall?.amount ?? '' }"
+          @pick="newGuarantor = { ...$event, amount: String(Math.round(Number(Number(loan.guarantee_shortfall?.unasked) > 0 ? loan.guarantee_shortfall!.unasked : loan.guarantee_shortfall?.amount ?? 0)) || '') }"
         />
         <div v-else class="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 p-3">
           <p class="flex-1 font-medium">{{ newGuarantor.full_name }}</p>

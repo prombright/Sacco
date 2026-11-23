@@ -318,6 +318,40 @@ How much can be borrowed: 2 x (savings - still owed)
         $loanOf($dan, 700_000, 10, '1.00', date('Y-m-d'));
         $e = Loans::eligibility($dan, null, $product);
         check('Owing more than saved (1,100,000 against 1,000,000): nothing more', $e['limit'] === 0, ugx($e['limit']));
+
+        echo "
+Guarantors: one is enough when they cover it; less means asking someone else for the rest
+";
+        // 2,000,000 asked, 500,000 covered by the borrower's own savings: 1,500,000 for guarantors
+        $db->prepare("INSERT INTO loans (user_id, product_id, amount, self_cover, months, interest_rate_monthly, interest_method, purpose, status, loan_no)
+                      VALUES (?, ?, 2000000, 500000, 12, '1.00', 'reducing_balance', 'Test', 'pending_guarantors', 'LG001')")->execute([$dan, $product]);
+        $gl = (int) $db->lastInsertId();
+        $ask = function (int $who, int $cents) use ($db, $gl): int {
+            $db->prepare('INSERT INTO loan_guarantors (loan_id, guarantor_id, amount, requested_amount) VALUES (?, ?, ?, ?)')
+                ->execute([$gl, $who, Money::toDecimal($cents), Money::toDecimal($cents)]);
+            return (int) $db->lastInsertId();
+        };
+        $answer = function (int $gid, string $status, int $cents = 0) use ($db, $gl): void {
+            $db->prepare('UPDATE loan_guarantors SET status = ?, amount = IF(? > 0, ?, amount) WHERE id = ?')->execute([$status, $cents, Money::toDecimal($cents), $gid]);
+            Loans::advance($db, $gl);
+        };
+        $loanRow = fn () => $db->query("SELECT * FROM loans WHERE id = $gl")->fetch();
+        $g1 = $ask($member('Guarantor One', '921'), 150_000_000);
+        $g2 = $ask($member('Guarantor Two', '922'), 150_000_000);
+        $s = Loans::guaranteeShortfall($db, $loanRow());
+        check('Two asked for the full 1,500,000: nobody else needs asking yet', $s['amount'] === 150_000_000 && $s['unasked'] === 0, json_encode($s));
+        $answer($g1, 'accepted', 60_000_000);
+        $s = Loans::guaranteeShortfall($db, $loanRow());
+        check('The first agrees to only 600,000: 900,000 still to be guaranteed', $s['amount'] === 90_000_000, json_encode($s));
+        $answer($g2, 'declined');
+        $s = Loans::guaranteeShortfall($db, $loanRow());
+        check('The second declines: 900,000 needs someone new', $s['unasked'] === 90_000_000, json_encode($s));
+        $g3 = $ask($member('Guarantor Three', '923'), 90_000_000);
+        $g4 = $ask($member('Guarantor Four', '924'), 90_000_000);
+        $answer($g3, 'accepted', 90_000_000);
+        check('The third covers the 900,000: the loan goes to the office', $loanRow()['status'] === 'pending_approval');
+        check('...and the fourth, who had not answered, is no longer asked', $db->query("SELECT status FROM loan_guarantors WHERE id = $g4")->fetchColumn() === 'withdrawn');
+        check('One guarantor is enough when they cover it all', Loans::guarantorsNeeded(150_000_000, Loans::productRules($db, $product)) === 1);
     });
 } catch (\Throwable $e) {
     $failed[] = 'Unexpected error';

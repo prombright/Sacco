@@ -181,12 +181,13 @@ export interface Loan {
   purpose: string | null
   status: LoanStatus
   decision_note: string | null
+  source?: string
   disbursed_on: string | null
   disbursement_ref: string | null
   closed_on: string | null
   created_at: string
   position: LoanPosition | null
-  guarantee_shortfall: { guarantors: number; amount: string } | null
+  guarantee_shortfall: { guarantors: number; amount: string; unasked: string } | null
   // Only on the full loan
   guarantors?: LoanGuarantor[]
   /** Collateral left with the SACCO (borrower and office only) */

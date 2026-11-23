@@ -352,6 +352,246 @@ export async function downloadLoanLetter(l: LetterLoan, who: Who) {
   doc.save(`loan-approval-${l.loan_no}.pdf`)
 }
 
+// --- The loan form ----------------------------------------------------------------------------
+
+/** GET /loans/{id}/form */
+export interface LoanForm {
+  loan_no: string
+  product_name: string | null
+  amount: string
+  months: number
+  interest_rate_monthly: string
+  purpose: string | null
+  applied_on: string
+  approved_on: string | null
+  approved_by: string | null
+  approved_role: string | null
+  disbursed_on: string
+  paid_by: string | null
+  disbursement_ref: string | null
+  processing_fee: string
+  fee_from_savings: boolean
+  settled_amount: string | null
+  borrower: { name: string; account_no: string | null; employee_no: string | null; department: string | null; position: string | null; phone: string | null; email: string | null }
+  guarantors: { full_name: string; account_no: string | null; amount: string }[]
+  plan: { number: number; due_date: string; principal: string; interest: string; total: string; balance: string }[]
+}
+
+/**
+ * The loan form the SACCO gives a member once their loan is paid out: addressed to them, with the
+ * loan and its terms, who approved and paid it out, and every payment expected, by date.
+ */
+export async function downloadLoanForm(f: LoanForm, who: Who) {
+  const doc = await newDoc()
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const M = 18
+  const logo = await loadLogo(who)
+  const cur = who.sacco?.currency ?? 'UGX'
+  const brand = brandRgb(who)
+  const tint = (k: number) => brand.map((v) => Math.round(v + (255 - v) * k)) as RGB
+  const amount = Number(f.amount)
+  const fee = Number(f.processing_fee)
+  const cleared = Number(f.settled_amount ?? 0)
+  const interest = f.plan.reduce((s, r) => s + Number(r.interest), 0)
+  const first = f.plan[0]
+  const last = f.plan[f.plan.length - 1]
+  const firstName = f.borrower.name.split(' ')[0]
+  const { default: autoTable } = await import('jspdf-autotable')
+  const after = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+
+  let y = drawLetterhead(doc, who, logo)
+
+  // Title, with the approval stamp on the right
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(19)
+  doc.setTextColor(...brand)
+  doc.text('LOAN FORM', M, y + 3)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9.5)
+  doc.setTextColor(...MUTED)
+  doc.text(`Ref. ${f.loan_no}  ·  Issued ${longDate(f.disbursed_on)}`, M, y + 9)
+  doc.setDrawColor(...SAFFRON)
+  doc.setLineWidth(0.8)
+  doc.roundedRect(W - M - 52, y - 5, 52, 17, 2, 2, 'S')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(13)
+  doc.setTextColor(...brand)
+  doc.text('APPROVED', W - M - 26, y + 3, { align: 'center' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(...MUTED)
+  doc.text(`by the SACCO · ${longDate(f.approved_on ?? f.disbursed_on)}`, W - M - 26, y + 8.5, { align: 'center' })
+  y += 20
+
+  // To the member
+  doc.setFillColor(...tint(0.93))
+  doc.roundedRect(M, y, W - 2 * M, 23, 2, 2, 'F')
+  doc.setFontSize(8)
+  doc.setTextColor(...MUTED)
+  doc.text('TO', M + 5, y + 6)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(12)
+  doc.setTextColor(...INK)
+  doc.text(f.borrower.name, M + 5, y + 12.5)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(...MUTED)
+  const ids = [f.borrower.account_no && `Account no. ${f.borrower.account_no}`, f.borrower.employee_no && `Employee no. ${f.borrower.employee_no}`].filter(Boolean).join('   ·   ')
+  const work = [f.borrower.position, f.borrower.department].filter(Boolean).join(', ')
+  doc.text([ids, work].filter(Boolean), M + 5, y + 17.5)
+  y += 31
+
+  doc.setFontSize(10)
+  doc.setTextColor(...INK)
+  doc.text(`Dear ${firstName},`, M, y)
+  y += 7
+  const para = (text: string, size = 10) => {
+    doc.setFontSize(size)
+    const lines = doc.splitTextToSize(text, W - 2 * M)
+    doc.text(lines, M, y)
+    y += lines.length * (size * 0.48) + 3
+  }
+  para(
+    `We are pleased to confirm that your ${f.product_name ?? 'loan'} of ${cur} ${money(amount)} (${amountInWords(amount)} ${cur === 'UGX' ? 'Uganda shillings' : cur} only)` +
+      `${f.purpose ? ` for ${f.purpose.replace(/\.$/, '')}` : ''} was approved by the SACCO and paid out to you on ${longDate(f.disbursed_on)}` +
+      `${f.disbursement_ref ? ` (${f.disbursement_ref})` : ''}. This form sets out the loan, its terms, and the amount and date of every payment expected from you. Please keep it.`,
+  )
+  y += 1
+
+  // The loan, two columns of facts
+  const facts: [string, string][] = [
+    ['Loan number', f.loan_no],
+    ['Type of loan', f.product_name ?? 'Loan'],
+    ['Amount of the loan', `${cur} ${money(amount)}`],
+    ['Interest', `${f.interest_rate_monthly}% a month (reducing)`],
+    ['Repayment period', `${f.months} months`],
+    ['Monthly instalment', first ? `${cur} ${money(first.total)}` : '—'],
+    ['Total interest', `${cur} ${money(interest)}`],
+    ['Total to repay', `${cur} ${money(amount + interest)}`],
+    ['Processing fee', fee ? `${cur} ${money(fee)}${f.fee_from_savings ? ' (from savings)' : ' (from the payout)'}` : 'None'],
+    ...(cleared ? ([['Cleared your earlier loan', `${cur} ${money(cleared)}`]] as [string, string][]) : []),
+    ['Amount you received', `${cur} ${money(amount - (f.fee_from_savings ? 0 : fee) - cleared)}`],
+    ['First payment due', first ? longDate(first.due_date) : '—'],
+    ['Last payment due', last ? longDate(last.due_date) : '—'],
+    ['Applied on', longDate(f.applied_on)],
+  ]
+  const half = Math.ceil(facts.length / 2)
+  const rows = Array.from({ length: half }, (_, i) => [...facts[i], ...(facts[i + half] ?? ['', ''])])
+  autoTable(doc, {
+    startY: y,
+    margin: { left: M, right: M },
+    head: [[{ content: 'The loan', colSpan: 4 }]],
+    body: rows,
+    theme: 'plain',
+    headStyles: { fillColor: brand, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9.5, cellPadding: 2.4 },
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: INK, lineColor: RULE, lineWidth: { bottom: 0.15 } as never },
+    columnStyles: { 0: { textColor: MUTED, cellWidth: 38 }, 1: { fontStyle: 'bold', cellWidth: (W - 2 * M) / 2 - 38 }, 2: { textColor: MUTED, cellWidth: 38 }, 3: { fontStyle: 'bold' } },
+  })
+  y = after() + 6
+
+  if (f.guarantors.length) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M },
+      head: [['Guaranteed by', 'Account no.', `Amount guaranteed (${cur})`]],
+      body: f.guarantors.map((g) => [g.full_name, g.account_no ?? '', money(g.amount)]),
+      theme: 'plain',
+      headStyles: { fillColor: tint(0.88), textColor: INK, fontStyle: 'bold', fontSize: 8.5 },
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: INK, lineColor: RULE, lineWidth: { bottom: 0.15 } as never },
+      columnStyles: { 2: { halign: 'right' } },
+      didParseCell: (d) => {
+        if (d.section === 'head' && d.column.index === 2) d.cell.styles.halign = 'right'
+      },
+    })
+    y = after() + 6
+  }
+
+  // When each payment is expected
+  if (y > H - 70) {
+    doc.addPage()
+    y = drawLetterhead(doc, who, logo)
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(...brand)
+  doc.text('Repayment plan: when each payment is expected', M, y)
+  y += 3
+  autoTable(doc, {
+    startY: y,
+    margin: { left: M, right: M, top: 44, bottom: 22 },
+    head: [['No.', 'Due by', `Principal (${cur})`, `Interest (${cur})`, `Instalment (${cur})`, `Balance after (${cur})`]],
+    body: f.plan.map((r) => [String(r.number), longDate(r.due_date), money(r.principal), money(r.interest), money(r.total), money(r.balance)]),
+    foot: [['', 'Total', money(amount), money(interest), money(amount + interest), '']],
+    showFoot: 'lastPage',
+    theme: 'plain',
+    headStyles: { fillColor: brand, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5, halign: 'right' },
+    footStyles: { fillColor: tint(0.9), textColor: INK, fontStyle: 'bold', fontSize: 9, halign: 'right' },
+    styles: { font: 'helvetica', fontSize: 8.8, cellPadding: 1.8, textColor: INK, halign: 'right', lineColor: RULE, lineWidth: { bottom: 0.12 } as never },
+    columnStyles: { 0: { halign: 'center', cellWidth: 12 }, 1: { halign: 'left' } },
+    alternateRowStyles: { fillColor: [250, 249, 246] },
+    didParseCell: (d) => {
+      if ((d.section === 'head' || d.section === 'foot') && d.column.index <= 1) d.cell.styles.halign = d.column.index === 0 ? 'center' : 'left'
+    },
+    didDrawPage: (d) => {
+      if (d.pageNumber > 1) drawLetterhead(doc, who, logo)
+    },
+  })
+  y = after() + 6
+
+  // How repayment works, then who approved it and the signatures
+  if (y > H - 92) {
+    doc.addPage()
+    y = drawLetterhead(doc, who, logo)
+  }
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(...MUTED)
+  para('Instalments are deducted from your salary through the payroll each month. If a month is paid short, its unpaid interest is added to the loan and the months left are adjusted; paying more than the instalment reduces the loan. You may pay the loan off early at any time and pay interest only for the months already started.', 8.8)
+  y += 3
+
+  const boxW = (W - 2 * M - 6) / 2
+  const box = (x: number, title: string, lines: string[]) => {
+    doc.setDrawColor(...RULE)
+    doc.setLineWidth(0.3)
+    doc.roundedRect(x, y, boxW, 22, 2, 2, 'S')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...MUTED)
+    doc.text(title.toUpperCase(), x + 4, y + 5.5)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(...INK)
+    doc.text(lines[0], x + 4, y + 12)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(...MUTED)
+    doc.text(lines.slice(1), x + 4, y + 17)
+  }
+  box(M, 'Approved by', [f.approved_by ?? 'The SACCO office', [f.approved_role, f.approved_on && longDate(f.approved_on)].filter(Boolean).join(' · ')])
+  box(M + boxW + 6, 'Paid out by', [f.paid_by ?? 'The SACCO office', [longDate(f.disbursed_on), f.disbursement_ref].filter(Boolean).join(' · ')])
+  y += 36
+
+  doc.setDrawColor(...MUTED)
+  doc.setLineWidth(0.2)
+  const sig = (x: number, label: string) => {
+    doc.line(x, y, x + 52, y)
+    doc.setFontSize(8.5)
+    doc.setTextColor(...MUTED)
+    doc.text(doc.splitTextToSize(label, 52), x, y + 4.5)
+  }
+  const gap = (W - 2 * M - 3 * 52) / 2
+  sig(M, 'Chairperson, Credit Committee')
+  sig(M + 52 + gap, 'Treasurer / Manager')
+  sig(M + 2 * (52 + gap), `Borrower: ${f.borrower.name}`)
+
+  const pages = doc.getNumberOfPages()
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p)
+    drawFooter(doc, who, `${who.sacco?.name ?? 'SACCO'} · Loan form ${f.loan_no}`, M, pages > 1 ? `Page ${p} of ${pages}` : '')
+  }
+  doc.save(`loan-form-${f.loan_no}.pdf`)
+}
+
 // --- The share certificate --------------------------------------------------------------------
 
 /** A certificate of the member's shares, on a landscape page with a border */

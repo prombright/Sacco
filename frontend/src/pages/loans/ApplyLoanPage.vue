@@ -57,15 +57,28 @@ const problems = computed(() => {
   if (covered.value < coverNeeded.value) list.push(`Guarantees must add up to ${formatMoney(String(coverNeeded.value))}; ${formatMoney(String(coverNeeded.value - covered.value))} more needed.`)
   return list
 })
-const STEPS = ['The loan', 'Guarantors', 'Check & send']
+/** Guarantors only come into it when the loan is more than the member's own savings */
+const needsGuarantors = computed(() => coverNeeded.value > 0)
+const STEP_NAMES = { loan: 'The loan', guarantors: 'Guarantors', check: 'Check & send' } as const
+type StepKey = keyof typeof STEP_NAMES
+const steps = computed<StepKey[]>(() => (needsGuarantors.value ? ['loan', 'guarantors', 'check'] : ['loan', 'check']))
 const step = ref(0)
+const current = computed<StepKey>(() => steps.value[Math.min(step.value, steps.value.length - 1)])
+const lastStep = computed(() => steps.value.length - 1)
 /** Whether step i can be opened: the loan must be sensible before guarantors, and covered before sending */
 function canGo(i: number) {
   if (i <= 0) return true
   const loanOk = amountNumber.value > 0 && amountNumber.value <= limit.value && form.purpose.trim() !== ''
-  if (i === 1) return loanOk
+  if (steps.value[i] === 'guarantors') return loanOk
   return loanOk && guarantors.value.length >= minGuarantors.value && covered.value >= coverNeeded.value
 }
+// Savings now cover the loan: no guarantors at all, and no guarantors step
+watch(needsGuarantors, (needed) => {
+  if (!needed) guarantors.value = []
+  step.value = Math.min(step.value, lastStep.value)
+})
+/** One guarantor (or more) already covers what is needed: nobody else is asked */
+const fullyCovered = computed(() => covered.value >= coverNeeded.value && guarantors.value.length >= minGuarantors.value)
 
 const maxMonths = computed(() => quote.value?.rules.max_months ?? 24)
 /** The months box: what was typed, kept within 1 and the longest allowed */
@@ -249,8 +262,8 @@ async function submit() {
       <button type="button" class="font-semibold text-brand hover:underline" @click="form.replaces_loan_id = 0">Don't top up</button>
     </p>
     <!-- Where you are: three short steps -->
-    <ol class="mt-6 grid grid-cols-3 gap-2" aria-label="Steps">
-      <li v-for="(name, i) in STEPS" :key="name">
+    <ol class="mt-6 grid gap-2" :class="steps.length === 3 ? 'grid-cols-3' : 'grid-cols-2'" aria-label="Steps">
+      <li v-for="(name, i) in steps.map((k) => STEP_NAMES[k])" :key="name">
         <button
           type="button"
           class="w-full text-left"
@@ -267,7 +280,7 @@ async function submit() {
     <form class="mt-5 space-y-5" novalidate @submit.prevent="submit">
 
       <!-- Step 1: the calculator -->
-      <section v-show="step === 0" class="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+      <section v-show="current === 'loan'" class="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
         <div class="min-w-0 space-y-5">
         <div class="card space-y-6 p-5 sm:p-6">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -407,17 +420,17 @@ async function submit() {
       </section>
 
       <!-- Step 2: guarantors -->
-      <section v-show="step === 1" class="card space-y-4 p-5 sm:p-6">
+      <section v-if="needsGuarantors" v-show="current === 'guarantors'" class="card space-y-4 p-5 sm:p-6">
         <div>
-          <h2 class="font-semibold">{{ coverNeeded > 0 ? 'Who will guarantee it?' : 'No guarantors needed' }}</h2>
+          <h2 class="font-semibold">Who will guarantee it?</h2>
           <div class="mt-2 grid gap-2 rounded-xl bg-gray-50 p-3 text-sm sm:grid-cols-3">
             <p><span class="block text-xs text-gray-500">The loan</span><span class="font-semibold tabular-nums">{{ formatMoney(String(amountNumber)) }}</span></p>
             <p><span class="block text-xs text-gray-500">Covered by your savings</span><span class="font-semibold tabular-nums text-emerald-700">{{ formatMoney(String(selfCover)) }}</span></p>
             <p><span class="block text-xs text-gray-500">For guarantors</span><span class="font-semibold tabular-nums">{{ formatMoney(String(coverNeeded)) }}</span></p>
           </div>
           <p class="mt-2 text-sm text-gray-600">
-            <template v-if="coverNeeded > 0">Choose one or more colleagues to cover {{ formatMoney(String(coverNeeded)) }} between them. Each is asked on their own dashboard and may agree to less.</template>
-            <template v-else>Your savings cover the whole loan, so you can go straight on. You may still add a guarantor if you like.</template>
+            Choose a colleague to guarantee {{ formatMoney(String(coverNeeded)) }}. One guarantor is enough when they can cover it all;
+            if they can't, add another for what is left. Each is asked on their own dashboard and may agree to less, and if they do you will be asked to find another for the rest.
             The part your savings cover is held while the loan runs, and freed as you repay.
           </p>
         </div>
@@ -435,14 +448,19 @@ async function submit() {
           </li>
         </ul>
 
-        <MemberPicker :exclude="guarantors.map((g) => g.id)" placeholder="Type a name, or tap to pick" @pick="addGuarantor" />
+        <template v-if="!fullyCovered">
+          <p v-if="guarantors.length" class="text-sm font-medium text-amber-800">
+            {{ formatMoney(String(Math.max(0, coverNeeded - covered))) }} still needs a guarantor: add another colleague for it.
+          </p>
+          <MemberPicker :exclude="guarantors.map((g) => g.id)" :placeholder="guarantors.length ? 'Add another guarantor' : 'Type a name, or tap to pick'" @pick="addGuarantor" />
+        </template>
 
-        <div v-if="amountNumber > 0 && coverNeeded > 0" class="rounded-xl bg-gray-50 p-3 text-sm">
+        <div v-if="amountNumber > 0" class="rounded-xl bg-gray-50 p-3 text-sm">
           <div class="h-2.5 overflow-hidden rounded-full bg-gray-200" role="progressbar" :aria-valuenow="Math.min(100, Math.round((covered / (coverNeeded || 1)) * 100))" aria-valuemin="0" aria-valuemax="100">
             <div class="h-full rounded-full transition-all" :class="covered >= coverNeeded ? 'bg-emerald-600' : 'bg-brand'" :style="{ width: Math.min(100, (covered / (coverNeeded || 1)) * 100) + '%' }" />
           </div>
           <p class="mt-1.5 text-gray-700">
-            <template v-if="covered >= coverNeeded && guarantors.length >= minGuarantors">✓ Fully guaranteed: {{ formatMoney(String(covered)) }}</template>
+            <template v-if="fullyCovered">✓ Fully guaranteed: {{ formatMoney(String(covered)) }}</template>
             <template v-else>Guaranteed {{ formatMoney(String(covered)) }} of {{ formatMoney(String(coverNeeded)) }}<template v-if="guarantors.length < minGuarantors"> · {{ minGuarantors - guarantors.length }} more guarantor{{ minGuarantors - guarantors.length === 1 ? '' : 's' }} needed</template></template>
           </p>
         </div>
@@ -450,7 +468,7 @@ async function submit() {
       </section>
 
       <!-- Step 3: everything on one card -->
-      <section v-show="step === 2" class="card overflow-hidden">
+      <section v-show="current === 'check'" class="card overflow-hidden">
         <div class="border-b border-line bg-navy-50/60 px-5 py-4">
           <p class="eyebrow">Your application</p>
           <p class="mt-1 text-2xl font-bold"><Money :value="amountNumber" /> <span class="text-base font-medium text-gray-600">over {{ form.months }} months</span></p>
@@ -462,7 +480,7 @@ async function submit() {
           <div><dt class="text-xs text-gray-500">Total to repay</dt><dd class="text-lg font-semibold"><Money :value="cost.total" /></dd></div>
           <div><dt class="text-xs text-gray-500">You receive</dt><dd class="text-lg font-semibold text-emerald-700"><Money :value="cost.receive" /></dd></div>
         </dl>
-        <div class="border-t border-line p-5">
+        <div v-if="needsGuarantors" class="border-t border-line p-5">
           <p class="text-sm font-semibold">Guarantors</p>
           <ul class="mt-2 space-y-2">
             <li v-for="g in guarantors" :key="g.id" class="flex items-center gap-3 text-sm">
@@ -473,19 +491,20 @@ async function submit() {
           </ul>
           <p class="mt-4 text-xs text-gray-500 phone-hide">When you send it, each guarantor is asked on their dashboard. Once they agree, the SACCO office decides and tells you.</p>
         </div>
+        <p v-else class="border-t border-line p-5 text-sm text-gray-600">Your savings cover this loan. When you send it, it goes straight to the SACCO office, which decides and tells you.</p>
       </section>
 
-      <ul v-if="step === 2 && problems.length" class="space-y-1 text-sm text-amber-800">
+      <ul v-if="current === 'check' && problems.length" class="space-y-1 text-sm text-amber-800">
         <li v-for="p in problems" :key="p">· {{ p }}</li>
       </ul>
 
       <!-- The problem shows by the buttons, where the thumb is -->
       <div class="form-actions flex flex-wrap gap-2 sm:justify-end">
         <p v-if="error" class="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ error }}</p>
-        <p v-if="step === 0 && amountNumber > 0" class="w-full text-center text-sm lg:hidden">Each month <span class="font-bold"><Money :value="cost.monthly" /></span> · {{ form.months }} months</p>
+        <p v-if="current === 'loan' && amountNumber > 0" class="w-full text-center text-sm lg:hidden">Each month <span class="font-bold"><Money :value="cost.monthly" /></span> · {{ form.months }} months</p>
         <button v-if="step > 0" type="button" class="btn-secondary max-sm:flex-1" @click="step--">Back</button>
         <RouterLink v-else :to="{ name: 'loans' }" class="btn-secondary max-sm:flex-1">Cancel</RouterLink>
-        <button v-if="step < 2" type="button" class="btn-primary max-sm:flex-1" :disabled="!canGo(step + 1)" @click="step++">Next: {{ STEPS[step + 1] }}</button>
+        <button v-if="step < lastStep" type="button" class="btn-primary max-sm:flex-1" :disabled="!canGo(step + 1)" @click="step++">Next: {{ STEP_NAMES[steps[step + 1]] }}</button>
         <button v-else type="submit" class="btn-primary max-sm:flex-1" :disabled="busy || !ready">{{ busy ? 'Sending…' : 'Send application' }}</button>
       </div>
     </form>

@@ -83,6 +83,7 @@ const router = createRouter({
         // Members' money
         { path: 'admin/deposit', name: 'deposit', component: () => import('@/pages/admin/DepositPage.vue'), meta: { admin: true, title: 'Deposit' } },
         { path: 'admin/transfers', name: 'transfers', component: () => import('@/pages/admin/TransfersPage.vue'), meta: { admin: true, title: 'Internal transfers' } },
+        { path: 'admin/loan-forms', name: 'loan-forms', component: () => import('@/pages/admin/LoanFormsPage.vue'), meta: { admin: true, title: 'Loan forms' } },
         { path: 'admin/loan-disbursement', name: 'loan-disbursement', component: () => import('@/pages/admin/LoansAdminPage.vue'), meta: { admin: true, title: 'Loan disbursement', loanStatus: 'approved' } },
         // Cash book
         { path: 'cashbook/payments', name: 'payments', component: () => import('@/pages/accounts/CashbookEntriesPage.vue'), meta: { admin: true, title: 'Payments (expenses)', kind: 'expense' } },

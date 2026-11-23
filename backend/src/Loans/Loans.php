@@ -389,13 +389,24 @@ final class Loans
         }
         if (self::guaranteeShortfall($db, $loan) === null) {
             $db->prepare("UPDATE loans SET status = 'pending_approval' WHERE id = ?")->execute([$loanId]);
+            // Covered: anyone else asked who hasn't answered isn't needed any more
+            $others = $db->prepare("SELECT g.id, g.guarantor_id, u.full_name FROM loan_guarantors g JOIN users u ON u.id = ? WHERE g.loan_id = ? AND g.status = 'pending' AND g.replaces_id IS NULL");
+            $others->execute([$loan['user_id'], $loanId]);
+            foreach ($others->fetchAll() as $o) {
+                $db->prepare("UPDATE loan_guarantors SET status = 'withdrawn', responded_at = NOW() WHERE id = ?")->execute([$o['id']]);
+                \Sacco\Support\Notify::member((int) $o['guarantor_id'], 'account_update', 'Your guarantee is no longer needed',
+                    "{$o['full_name']}'s loan {$loan['loan_no']} is now fully guaranteed by others, so you don't need to answer. Nothing is held from your savings.", '/loans');
+            }
         }
     }
 
     /**
      * What's still missing in guarantees, or null when the loan is covered.
      *
-     * @return array{guarantors: int, amount: int}|null how many more guarantors / cents of cover are needed
+     * "unasked" is the part nobody has been asked for yet: what is missing less what guarantors
+     * who haven't answered were asked for. When it is above zero the borrower must ask someone else.
+     *
+     * @return array{guarantors: int, amount: int, unasked: int}|null how many more guarantors / cents of cover are needed
      */
     public static function guaranteeShortfall(PDO $db, array $loan): ?array
     {
@@ -406,7 +417,12 @@ final class Loans
         $needed = self::coverNeeded(Money::fromDecimal($loan['amount']), Money::fromDecimal((string) ($loan['self_cover'] ?? '0')), $rules);
         $missingPeople = max(0, self::guarantorsNeeded($needed, $rules) - (int) $accepted['n']);
         $missingCover = max(0, $needed - Money::fromDecimal($accepted['total']));
-        return $missingPeople === 0 && $missingCover === 0 ? null : ['guarantors' => $missingPeople, 'amount' => $missingCover];
+        if ($missingPeople === 0 && $missingCover === 0) {
+            return null;
+        }
+        $asked = $db->prepare("SELECT COALESCE(SUM(COALESCE(requested_amount, amount)), 0) FROM loan_guarantors WHERE loan_id = ? AND status = 'pending' AND replaces_id IS NULL");
+        $asked->execute([$loan['id']]);
+        return ['guarantors' => $missingPeople, 'amount' => $missingCover, 'unasked' => max(0, $missingCover - Money::fromDecimal($asked->fetchColumn()))];
     }
 
     /** Writes the schedule when the loan is disbursed */
