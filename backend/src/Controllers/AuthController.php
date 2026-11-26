@@ -243,6 +243,8 @@ final class AuthController
             // Not asked of a member account opened with the round switch from the office
             'must_change_password' => (bool) $user['must_change_password'] && !((int) $user['id'] === Auth::id() && !empty($_SESSION['office_id'])),
             'two_step' => (bool) ($user['totp_enabled_at'] ?? false),
+            // Office accounts must use two-step login: 'setup' (turn it on now) or 'member' (on the member login)
+            'two_step_required' => (int) $user['id'] === Auth::id() ? Auth::twoStepMissing($user) : null,
             'last_login_at' => $user['last_login_at'],
             // Members see a short welcome once, on whichever device they first use
             'welcomed' => !empty($user['welcomed_at']),
@@ -302,6 +304,10 @@ final class AuthController
             Auth::login($next, $sacco);
             $_SESSION['office_id'] = $officeId;
         } else {
+            // (going back to an office login this session started in is fine: that login was checked)
+            if ((int) ($_SESSION['office_id'] ?? 0) !== (int) $target['id'] && !Auth::memberMayOpenOffice($user)) {
+                Response::error('Office accounts must use two-step login. Turn it on here first (Profile, Two-step login), then switch to the office.', 403, ['code' => 'two_step_required']);
+            }
             $s = $db->prepare('SELECT * FROM users WHERE id = ?');
             $s->execute([$target['id']]);
             $next = $s->fetch();

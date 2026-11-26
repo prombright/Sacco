@@ -17,6 +17,7 @@ use Sacco\Support\LedgerException;
  * - 'auth' => false        public route (default: logged in)
  * - 'roles' => [...]       only these roles (a super admin always passes, see Roles::allows)
  * - 'before_password' => true   allowed while the user still has to change their temporary password
+ * - 'before_two_step' => true   allowed for an office account that must still turn on two-step login
  * - 'members_only' => true      a member's own money; office accounts (admins, super admin) are refused
  * - 'can' => 'money'       changes in an area: super admins, and admins the super admin allowed (Roles::can)
  * - 'dev' => true          the developer portal: logged in as a developer, not a SACCO user
@@ -107,6 +108,12 @@ final class Router
         // member account that still has its temporary password opens anyway (it keeps it for logins)
         if ($user['must_change_password'] && empty($options['before_password']) && empty($_SESSION['office_id'])) {
             Response::error('Please change your temporary password first.', 403, ['code' => 'must_change_password']);
+        }
+        // Office accounts work only with two-step login on the login the person used
+        if (empty($options['before_two_step']) && ($missing = Auth::twoStepMissing($user))) {
+            Response::error($missing === 'setup'
+                ? 'Office accounts must use two-step login. Turn it on to continue.'
+                : 'Office accounts must use two-step login. Switch back to your member account and turn it on there (Profile), then switch again.', 403, ['code' => 'two_step_required']);
         }
         if (isset($options['roles']) && !Roles::allows($user['role'], $options['roles'])) {
             Response::error('You do not have permission to do that.', 403);

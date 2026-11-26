@@ -66,7 +66,7 @@ async function request<T>(method: string, url: string, body?: unknown, params?: 
     const status = err.response?.status ?? 0
     const payload = err.response?.data
     // The developer portal deals with its own login
-    if (!isDev(url) && (status === 401 || payload?.errors?.code === 'session_expired' || payload?.errors?.code === 'must_change_password')) {
+    if (!isDev(url) && (status === 401 || payload?.errors?.code === 'session_expired' || payload?.errors?.code === 'must_change_password' || payload?.errors?.code === 'two_step_required')) {
       onAuthProblem(payload?.errors?.code === 'session_expired' ? 419 : status, payload?.errors?.code)
     }
     throw new ApiError(

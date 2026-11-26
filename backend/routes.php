@@ -65,13 +65,15 @@ $router->get('/api/public/logo', [PublicController::class, 'logo'], ['auth' => f
 $router->post('/api/auth/two-step', [AuthController::class, 'twoStep'], ['auth' => false]);
 
 // Signed in, even before the temporary password is changed
-$router->post('/api/auth/logout', [AuthController::class, 'logout'], ['before_password' => true]);
-$router->post('/api/auth/switch', [AuthController::class, 'switchAccount']);
+$router->post('/api/auth/logout', [AuthController::class, 'logout'], ['before_password' => true, 'before_two_step' => true]);
+$router->post('/api/auth/switch', [AuthController::class, 'switchAccount'], ['before_two_step' => true]);
 $router->post('/api/users/{id}/link-member', [UserController::class, 'linkMember'], ['roles' => [\Sacco\Auth\Roles::SUPER_ADMIN]]);
-$router->post('/api/auth/change-password', [AuthController::class, 'changePassword'], ['before_password' => true]);
+$router->post('/api/auth/change-password', [AuthController::class, 'changePassword'], ['before_password' => true, 'before_two_step' => true]);
 
 // Users (admins manage members; super admins manage everyone)
 $router->get('/api/users', [UserController::class, 'index'], $admins);
+$router->get('/api/members/not-signed-in', [UserController::class, 'notSignedIn'], $admins);
+$router->post('/api/members/sign-in-slips', [UserController::class, 'signInSlips'], $edit('members'));
 $router->post('/api/users', [UserController::class, 'store'], $edit('members'));
 $router->patch('/api/users/{id}', [UserController::class, 'update'], $edit('members'));
 $router->delete('/api/users/{id}', [UserController::class, 'destroy'], ['roles' => [Roles::SUPER_ADMIN]]);
@@ -316,9 +318,9 @@ $router->get('/api/receipts/{no}', [ReceiptController::class, 'show']);
 // Usage, and two-step sign-in for your own account
 $router->get('/api/office/usage', [UsageController::class, 'index'], $admins);
 $router->post('/api/users/{id}/unlock', [UsageController::class, 'unlock'], $edit('members'));
-$router->get('/api/me/two-step', [TwoStepController::class, 'status']);
-$router->post('/api/me/two-step/start', [TwoStepController::class, 'start']);
-$router->post('/api/me/two-step/confirm', [TwoStepController::class, 'confirm']);
+$router->get('/api/me/two-step', [TwoStepController::class, 'status'], ['before_two_step' => true]);
+$router->post('/api/me/two-step/start', [TwoStepController::class, 'start'], ['before_two_step' => true]);
+$router->post('/api/me/two-step/confirm', [TwoStepController::class, 'confirm'], ['before_two_step' => true]);
 $router->post('/api/me/two-step/disable', [TwoStepController::class, 'disable']);
 
 // Year-end closing and budgets

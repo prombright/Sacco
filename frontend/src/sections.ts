@@ -40,6 +40,7 @@ import {
   EnvelopeIcon,
   ExclamationTriangleIcon,
   PhoneIcon,
+  PrinterIcon,
 } from '@heroicons/vue/24/outline'
 import type { Waiting } from '@/stores/office'
 import { formatMoney } from '@/money'
@@ -115,6 +116,7 @@ export const sections: Section[] = [
     items: [
       { name: 'member-inbox', label: "Members' messages", description: 'What members write to the office; read and answer', icon: ChatBubbleLeftRightIcon, badge: (w) => w.member_messages ?? 0 },
       { name: 'users', label: 'Member register', description: 'Everyone, with balances, details and next of kin', icon: UsersIcon, also: ['member', 'member-statement'], figure: (s) => `${s.members} active members` },
+      { name: 'sign-in-slips', label: 'Sign-in slips', description: 'Members yet to sign in: print their sign-in details to hand out', icon: PrinterIcon },
       { name: 'member-import', label: 'Add members from Excel', description: 'Bring many members in at once', icon: UserPlusIcon, needs: 'members' },
       { name: 'membership-fees', label: 'Membership & subscription', description: 'Membership once, subscription yearly: charge, collect, waive', icon: IdentificationIcon, figure: (s) => (!s.fee_set ? 'Fee not set yet' : s.fees_not_charged ? `${s.fees_not_charged} not yet charged this year` : `${s.fees_unpaid} unpaid this year`) },
       { name: 'notices', label: 'Notices', description: 'Announcements on members\' dashboards', icon: MegaphoneIcon },

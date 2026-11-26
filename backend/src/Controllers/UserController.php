@@ -220,6 +220,59 @@ final class UserController
         Response::ok(['user' => AuthController::present($this->find((int) $user['id'])), 'temporary_password' => $temporary]);
     }
 
+    /**
+     * GET /api/members/not-signed-in (office) - active members who have never signed in, so the
+     * office can hand them their sign-in details; and how many have.
+     */
+    public function notSignedIn(Request $request): never
+    {
+        $db = Database::tenant();
+        $rows = $db->query(
+            "SELECT id, full_name, account_no, employee_no, email, department, position, phone, created_at
+             FROM users WHERE role = 'member' AND status = 'active' AND last_login_at IS NULL ORDER BY full_name"
+        )->fetchAll();
+        $total = (int) $db->query("SELECT COUNT(*) FROM users WHERE role = 'member' AND status = 'active'")->fetchColumn();
+        Response::ok(['members' => array_map(fn ($r) => ['id' => (int) $r['id']] + $r, $rows), 'total' => $total, 'signed_in' => $total - count($rows)]);
+    }
+
+    /**
+     * POST /api/members/sign-in-slips { ids: [] } - fresh temporary passwords for members who have
+     * never signed in, returned once for printing on slips. Anyone who has signed in is left alone
+     * (their own password stands). Each must still choose their own password at first sign-in.
+     */
+    public function signInSlips(Request $request): never
+    {
+        $ids = array_values(array_unique(array_map('intval', (array) $request->input('ids', []))));
+        if (!$ids) {
+            Response::error('Choose at least one member.', 422);
+        }
+        if (count($ids) > 500) {
+            Response::error('At most 500 slips at a time.', 422);
+        }
+        $db = Database::tenant();
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $s = $db->prepare("SELECT id, full_name, account_no, employee_no, email, department FROM users
+                           WHERE id IN ($in) AND role = 'member' AND status = 'active' AND last_login_at IS NULL ORDER BY full_name");
+        $s->execute($ids);
+        $members = array_values(array_filter($s->fetchAll(), fn ($m) => !Auth::isMe((int) $m['id'])));
+        if (!$members) {
+            Response::error('None of these members needs a slip: they have all signed in already.', 422);
+        }
+        $slips = [];
+        Database::transaction(function (\PDO $db) use ($members, &$slips) {
+            $u = $db->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, password_changed_at = NOW(), failed_attempts = 0, locked_until = NULL WHERE id = ? AND last_login_at IS NULL');
+            foreach ($members as $m) {
+                $temporary = Passwords::temporary();
+                $u->execute([Passwords::hashTemporary($temporary), $m['id']]);
+                $slips[] = ['id' => (int) $m['id'], 'full_name' => $m['full_name'], 'account_no' => $m['account_no'], 'department' => $m['department'],
+                    'login' => $m['employee_no'] ?: $m['email'], 'temporary_password' => $temporary];
+            }
+        });
+        Audit::log('members.sign_in_slips', 'user', null, ['count' => count($slips)]);
+        $url = rtrim((string) \Sacco\Config::get('APP_URL', ''), '/');
+        Response::ok(['slips' => $slips, 'url' => $url]);
+    }
+
     private function find(int $id): array
     {
         $stmt = Database::tenant()->prepare('SELECT * FROM users WHERE id = ?');

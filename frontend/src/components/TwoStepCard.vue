@@ -7,9 +7,11 @@ import Modal from '@/components/Modal.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 
 /** Turning two-step login on and off for your own account */
-const status = ref<{ enabled: boolean; enabled_at: string | null; recovery_left: number } | null>(null)
+const emit = defineEmits<{ enabled: [] }>()
+const status = ref<{ enabled: boolean; enabled_at: string | null; recovery_left: number; required?: boolean } | null>(null)
 async function load() {
   status.value = await api.get('/me/two-step')
+  if (status.value?.enabled) emit('enabled')
 }
 onMounted(load)
 
@@ -76,7 +78,8 @@ function saveCodes() {
         </p>
       </div>
       <button v-if="!status.enabled" type="button" class="btn-primary" @click="start"><DevicePhoneMobileIcon class="h-4 w-4" />Turn on</button>
-      <button v-else type="button" class="btn-secondary" @click="disabling = true; error = ''">Turn off</button>
+      <button v-else-if="!status.required" type="button" class="btn-secondary" @click="disabling = true; error = ''">Turn off</button>
+      <span v-else class="text-xs text-gray-500">Required for office accounts</span>
     </div>
     <p v-if="error && !setup && !disabling" class="mt-3 text-sm text-red-700" role="alert">{{ error }}</p>
 

@@ -30,6 +30,7 @@ const router = createRouter({
     { path: '/forgot-password', name: 'forgot-password', component: () => import('@/pages/ForgotPasswordPage.vue'), meta: { public: true, title: 'Forgot password' } },
     { path: '/reset-password', name: 'reset-password', component: () => import('@/pages/ResetPasswordPage.vue'), meta: { public: true, title: 'Choose a new password' } },
     { path: '/change-password', name: 'change-password', component: () => import('@/pages/ChangePasswordPage.vue') },
+    { path: '/two-step-required', name: 'two-step-required', component: () => import('@/pages/TwoStepRequiredPage.vue') },
     {
       path: '/',
       component: () => import('@/layouts/AppLayout.vue'),
@@ -82,6 +83,7 @@ const router = createRouter({
         // Members' money
         { path: 'admin/deposit', name: 'deposit', component: () => import('@/pages/admin/DepositPage.vue'), meta: { admin: true, title: 'Deposit' } },
         { path: 'admin/transfers', name: 'transfers', component: () => import('@/pages/admin/TransfersPage.vue'), meta: { admin: true, title: 'Internal transfers' } },
+        { path: 'admin/sign-in-slips', name: 'sign-in-slips', component: () => import('@/pages/admin/SignInSlipsPage.vue'), meta: { admin: true, title: 'Sign-in slips' } },
         { path: 'admin/loan-forms', name: 'loan-forms', component: () => import('@/pages/admin/LoanFormsPage.vue'), meta: { admin: true, title: 'Loan forms' } },
         { path: 'admin/loan-disbursement', name: 'loan-disbursement', component: () => import('@/pages/admin/LoansAdminPage.vue'), meta: { admin: true, title: 'Loan disbursement', loanStatus: 'approved' } },
         // Cash book
@@ -162,6 +164,11 @@ router.beforeEach(async (to) => {
   if (auth.user.must_change_password) {
     return to.name === 'change-password' ? true : { name: 'change-password' }
   }
+  // Office accounts must use two-step login before anything else
+  if (auth.user.two_step_required) {
+    return to.name === 'two-step-required' ? true : { name: 'two-step-required' }
+  }
+  if (to.name === 'two-step-required') return { name: auth.isAdmin ? 'overview' : 'dashboard' }
   if (to.meta.admin && !auth.isAdmin) {
     return { name: 'dashboard' }
   }

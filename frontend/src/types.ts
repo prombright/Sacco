@@ -25,6 +25,8 @@ export interface User {
   status: UserStatus
   source: 'manual' | 'api'
   must_change_password: boolean
+  /** Office accounts must use two-step login: turn it on now ('setup') or on the member login ('member') */
+  two_step_required?: 'setup' | 'member' | null
   /** Members: whether they have seen the first-login welcome */
   welcomed?: boolean
   /** Office accounts: their owner's own member account */

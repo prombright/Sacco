@@ -80,6 +80,33 @@ final class Auth
     }
 
     /**
+     * Office accounts must use two-step login (Setup: office_two_step, on unless turned off). What
+     * counts is the login the person signed in with: their own office login, or, for an office
+     * account reached with the round switch, their member login. Returns null when all is well,
+     * 'setup' when this office login must turn two-step on now, or 'member' when the person must
+     * go back to their member account and turn it on there.
+     */
+    public static function twoStepMissing(?array $user = null): ?string
+    {
+        $user ??= self::user();
+        if (!$user || !in_array($user['role'], Roles::OFFICE, true) || \Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes') {
+            return null;
+        }
+        if (empty($user['office_via_member'])) {
+            return $user['totp_enabled_at'] ? null : 'setup';
+        }
+        $s = Database::tenant()->prepare('SELECT totp_enabled_at FROM users WHERE id = ?');
+        $s->execute([(int) $user['linked_member_id']]);
+        return $s->fetchColumn() ? null : 'member';
+    }
+
+    /** Whether a member login may open an office account under the two-step rule */
+    public static function memberMayOpenOffice(array $member): bool
+    {
+        return \Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes' || !empty($member['totp_enabled_at']);
+    }
+
+    /**
      * Whether this account is the logged-in person's own: the account they are using, or, from an
      * office account, the member account it belongs to. Office staff never handle their own money
      * (loans, withdrawals, entries, fees), whichever of their accounts they are in.

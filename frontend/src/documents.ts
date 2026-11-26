@@ -592,6 +592,95 @@ export async function downloadLoanForm(f: LoanForm, who: Who) {
   doc.save(`loan-form-${f.loan_no}.pdf`)
 }
 
+// --- Sign-in slips ----------------------------------------------------------------------------
+
+export interface SignInSlip { full_name: string; account_no: string | null; department: string | null; login: string | null; temporary_password: string }
+
+/**
+ * Sign-in slips to cut out and hand to members who haven't signed in yet: ten to an A4 page, each
+ * with where to go (and a QR code to it), what to sign in with, and their temporary password.
+ */
+export async function downloadSignInSlips(slips: SignInSlip[], url: string, who: Who) {
+  const doc = await newDoc()
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const logo = await loadLogo(who)
+  const brand = brandRgb(who)
+  const QR = (await import('qrcode')).default
+  const qr = await QR.toDataURL(url, { width: 240, margin: 0 })
+  const site = url.replace(/^https?:\/\//, '')
+  const M = 10
+  const cols = 2
+  const rows = 5
+  const w = (W - 2 * M) / cols
+  const h = (H - 2 * M) / rows
+  const pad = 5
+
+  slips.forEach((s, i) => {
+    if (i > 0 && i % (cols * rows) === 0) doc.addPage()
+    const k = i % (cols * rows)
+    const x = M + (k % cols) * w
+    const y = M + Math.floor(k / cols) * h
+
+    // cut lines
+    doc.setDrawColor(200, 200, 200)
+    doc.setLineWidth(0.2)
+    doc.setLineDashPattern([1.5, 1.5], 0)
+    doc.rect(x, y, w, h)
+    doc.setLineDashPattern([], 0)
+
+    // the SACCO
+    doc.setFillColor(...brand)
+    doc.rect(x + 0.3, y + 0.3, w - 0.6, 1.6, 'F')
+    drawMark(doc, who, logo, x + pad, y + 5, 7)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9.5)
+    doc.setTextColor(...INK)
+    doc.text(who.sacco?.name ?? 'SACCO', x + pad + 9, y + 8.2)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(...MUTED)
+    doc.text('Your sign-in details · keep this slip private', x + pad + 9, y + 11.6)
+
+    // who it is for
+    doc.setFont('helvetica', 'bold')
+    doc.setTextColor(...INK)
+    // the whole name, smaller if it is long
+    let size = 11
+    doc.setFontSize(size)
+    while (size > 7 && doc.getTextWidth(s.full_name) > w - 2 * pad - 30) doc.setFontSize((size -= 0.5))
+    doc.text(s.full_name, x + pad, y + 19)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...MUTED)
+    doc.text([s.account_no && `Account no. ${s.account_no}`, s.department].filter(Boolean).join('  ·  '), x + pad, y + 23)
+
+    // what to type
+    const line = (label: string, value: string, yy: number, big = false) => {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7)
+      doc.setTextColor(...MUTED)
+      doc.text(label.toUpperCase(), x + pad, yy)
+      doc.setFont(big ? 'courier' : 'helvetica', 'bold')
+      doc.setFontSize(big ? 13 : 9.5)
+      doc.setTextColor(...(big ? brand : INK))
+      doc.text(value, x + pad, yy + (big ? 5.2 : 4.3))
+    }
+    line('Go to', site, y + 29)
+    line('Sign in with', s.login ?? '—', y + 37.5)
+    line('Temporary password', s.temporary_password, y + 46, true)
+
+    // the QR code to the site
+    doc.addImage(qr, 'PNG', x + w - pad - 24, y + 17, 24, 24)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.2)
+    doc.setTextColor(...MUTED)
+    doc.text('Scan to open', x + w - pad - 12, y + 44, { align: 'center' })
+    doc.text(doc.splitTextToSize('You choose your own password the first time you sign in.', 30), x + w - pad - 12, y + 48, { align: 'center' })
+  })
+  doc.save(`sign-in-slips-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
 // --- The share certificate --------------------------------------------------------------------
 
 /** A certificate of the member's shares, on a landscape page with a border */

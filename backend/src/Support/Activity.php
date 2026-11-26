@@ -89,6 +89,7 @@ final class Activity
             'user.created' => "added $role",
             'user.updated' => 'changed an account' . (isset($d['role']) ? "'s role" : (isset($d['status']) ? "'s status" : '')),
             'user.password_reset' => 'reset a password',
+            'members.sign_in_slips' => 'made sign-in slips (new temporary passwords) for members',
             'users.imported' => 'imported ' . ($d['count'] ?? '') . ' members',
             'old_system.loans' => 'brought in ' . ($d['count'] ?? '') . ' running loans from the old system',
             'data.cleared' => 'cleared the SACCO data on the server, to bring real data in (a backup was saved first)',

@@ -88,7 +88,7 @@ const tasks = computed(() => {
     { n: w.securities_to_return, icon: ShieldCheckIcon, tone: 'green', text: 'loan security', verb: 'to hand back (loan repaid)', to: { name: 'admin-loans' } },
     { n: w.loans_waiting_guarantors, icon: UserGroupIcon, tone: 'violet', text: 'loan', verb: 'waiting for guarantors', to: { name: 'admin-loans' }, quiet: true },
     { n: w.subscriptions_unpaid, icon: Square3Stack3DIcon, tone: 'green', text: 'subscription', verb: 'unpaid this year', to: { name: 'membership-fees' }, quiet: true },
-    { n: w.members_not_signed_in, icon: UserIcon, tone: 'violet', text: 'member', verb: 'yet to log in for the first time', to: { name: 'users' }, quiet: true },
+    { n: w.members_not_signed_in, icon: UserIcon, tone: 'violet', text: 'member', verb: 'yet to log in for the first time', to: { name: 'sign-in-slips' }, quiet: true },
   ].filter((t) => t.n > 0)
 })
 const urgent = computed(() => tasks.value.filter((t) => !t.quiet).length)

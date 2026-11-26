@@ -37,6 +37,10 @@ handleAuthProblems((status, code) => {
   const auth = useAuth()
   if (code === 'must_change_password') {
     router.push({ name: 'change-password' })
+  } else if (code === 'two_step_required') {
+    // Office accounts must use two-step login: reload who is signed in, then the router sends them on
+    // (a member refused the switch to the office stays where they are and sees why)
+    auth.load().then(() => { if (auth.user?.two_step_required) router.push({ name: 'two-step-required' }) }).catch(() => {})
   } else if (status === 401 || status === 419) {
     auth.forget()
     router.push({ name: 'login' })

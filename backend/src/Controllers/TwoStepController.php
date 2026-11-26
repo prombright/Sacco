@@ -20,6 +20,7 @@ final class TwoStepController
     {
         $u = Auth::user();
         Response::ok([
+            'required' => self::requiredFor($u),
             'enabled' => (bool) $u['totp_enabled_at'],
             'enabled_at' => $u['totp_enabled_at'],
             'recovery_left' => $u['totp_recovery'] ? count(json_decode($u['totp_recovery'], true)) : 0,
@@ -32,6 +33,10 @@ final class TwoStepController
         $u = Auth::user();
         if ($u['totp_enabled_at']) {
             Response::error('Two-step login is already on.', 422);
+        }
+        if (!empty($u['office_via_member'])) {
+            // This office account has no login of its own: the member login is the one to protect
+            Response::error('Turn two-step login on in your member account (switch back, then Profile): that is the login you use.', 422);
         }
         $secret = Totp::secret();
         $_SESSION['totp_pending'] = $secret;
@@ -69,10 +74,25 @@ final class TwoStepController
         Response::ok(['recovery_codes' => $codes]);
     }
 
+    /** Office logins, and members who can open an office account, must keep it on (Setup: office_two_step) */
+    private static function requiredFor(array $u): bool
+    {
+        if (\Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes') {
+            return false;
+        }
+        if (in_array($u['role'], \Sacco\Auth\Roles::OFFICE, true)) {
+            return true;
+        }
+        return \Sacco\Auth\OfficeAccess::roleOf(Database::tenant(), (int) $u['id']) !== null;
+    }
+
     /** POST /api/me/two-step/disable { password } */
     public function disable(Request $request): never
     {
         $u = Auth::user();
+        if (self::requiredFor($u)) {
+            Response::error('Two-step login is required for office accounts, so it stays on. If your phone is lost, use a recovery code, or ask for it to be reset.', 422);
+        }
         if (!password_verify((string) $request->input('password', ''), $u['password_hash'])) {
             Response::error('Your password is not correct.', 422, ['password' => 'Not correct']);
         }
