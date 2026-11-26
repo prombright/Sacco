@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuth } from '@/stores/auth'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
@@ -18,7 +19,8 @@ const router = useRouter()
 const office = useOffice()
 const conversations = ref<Conversation[] | null>(null)
 const open = ref<number | null>(route.query.member ? Number(route.query.member) : null)
-const thread = ref<{ member: { id: number; full_name: string; account_no: string | null; phone: string | null }; messages: ChatMessage[] } | null>(null)
+const auth = useAuth()
+const thread = ref<{ member: { id: number; full_name: string; account_no: string | null; phone: string | null }; messages: ChatMessage[]; can_answer?: boolean } | null>(null)
 const q = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -128,7 +130,15 @@ const when = (at: string) => {
               <p class="text-xs text-gray-500">Account {{ thread.member.account_no ?? '—' }}<template v-if="thread.member.phone"> · <a :href="`tel:${thread.member.phone}`" class="hover:underline">{{ thread.member.phone }}</a></template></p>
             </div>
           </div>
-          <ChatThread class="min-h-0 flex-1" :messages="thread.messages" :mine-is-office="true" :busy="busy" placeholder="Answer as the SACCO office…" @send="reply" />
+          <ChatThread
+            class="min-h-0 flex-1"
+            :messages="thread.messages"
+            :mine-is-office="true"
+            :busy="busy"
+            placeholder="Answer as the SACCO office…"
+            :disabled="thread.can_answer === false ? (auth.isStaff ? 'Staff can read these; a super admin or an admin answers.' : 'This is your own conversation: someone else in the office answers it.') : null"
+            @send="reply"
+          />
         </template>
         <p v-else-if="open" class="p-6 text-sm text-gray-500">Loading…</p>
         <p v-else class="m-auto p-6 text-center text-sm text-gray-500">Choose a conversation to read and answer it.</p>

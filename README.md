@@ -140,12 +140,8 @@ Never edit a SQL file that has been committed. Add a new numbered file
 
 ## Deploying (cPanel)
 
-1. Create the database in cPanel (one is enough; see docs/DEPLOY.md), then set `backend/.env` on
-   the server with `APP_ENV=production` and `APP_DEBUG=false`.
-2. Run `npm run build` (or `build:local` for a `/sacco/` subfolder) and upload `frontend/dist`.
-3. Run `php backend/bin/migrate.php` on the server.
-
-The root `.htaccess` sends `/api/...` to the PHP API and everything else to the built app;
-`backend/` itself is never served.
+Run `npm run build` in `frontend/` and commit `frontend/dist-live` with your change, push, then
+"Update from Remote" and "Deploy HEAD Commit" in cPanel. The full steps are in
+[docs/TECHNICAL.md, section 18](docs/TECHNICAL.md#18-deployment).
 
 See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how we work together.

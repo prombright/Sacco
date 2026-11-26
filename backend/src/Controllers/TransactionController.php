@@ -123,35 +123,6 @@ final class TransactionController
         Response::ok($this->statement(Auth::user(), $request));
     }
 
-    /** GET /api/me/full-statement?from=&to= (member) - everything on one list, old system included */
-    public function myFullStatement(Request $request): never
-    {
-        Response::ok($this->fullStatement(Auth::user(), $request));
-    }
-
-    /** GET /api/members/{id}/full-statement?from=&to= (office) */
-    public function memberFullStatement(Request $request): never
-    {
-        Response::ok($this->fullStatement($this->findUser((int) $request->param('id')), $request));
-    }
-
-    private function fullStatement(array $user, Request $request): array
-    {
-        $from = $request->string('from') ?: null;
-        $to = $request->string('to') ?: date('Y-m-d');
-        foreach (array_filter([$from, $to]) as $d) {
-            $p = \DateTime::createFromFormat('!Y-m-d', $d);
-            if (!$p || $p->format('Y-m-d') !== $d) {
-                Response::error('Enter valid dates.', 422);
-            }
-        }
-        if ($from !== null && $from > $to) {
-            Response::error('The start date is after the end date.', 422);
-        }
-        return \Sacco\Loans\FullStatement::forPeriod(Database::tenant(), (int) $user['id'], $from, $to)
-            + ['member' => ['full_name' => $user['full_name'], 'account_no' => $user['account_no'], 'employee_no' => $user['employee_no'], 'joined_on' => $user['joined_on'] ?? null]];
-    }
-
     /** GET /api/members/{id}/statement?from=&to= (admin) */
     public function memberStatement(Request $request): never
     {
@@ -302,16 +273,32 @@ final class TransactionController
             }
             $v = $c($t['amount']);
             $isShares = $t['account'] === 'shares';
+            // Savings interest paid into savings: it joins the savings and leaves what is held
             $isInterest = !$isShares && $t['type'] === 'interest';
             $events[] = [$t['value_date'], 1, (int) $t['id'], [
                 'vno' => $t['reference'],
                 'shares' => $isShares && $price > 0 ? intdiv($v, $price) : 0,
                 'share' => $isShares ? $v : 0,
-                'savings' => !$isShares && !$isInterest ? $v : 0,
-                'interest' => $isInterest ? $v : 0,
-                'interest_in_balance' => true,
-                'details' => $t['narration'] ?: ucfirst(str_replace('_', ' ', $t['type'])),
+                'savings' => $isShares ? 0 : $v,
+                'interest' => $isInterest ? -$v : 0,
+                'interest_in_balance' => false,
+                'details' => $t['narration'] ?: ($isInterest ? 'Savings interest added to savings' : ucfirst(str_replace('_', ' ', $t['type']))),
             ]];
+        }
+        // Savings interest (the Interest column) is held for the member apart from their savings:
+        // earned at each month end, and what the old system owed; paid out in cash or into savings
+        foreach ($q('SELECT id, month, amount FROM savings_interest WHERE user_id = ?', [$id]) as $si) {
+            $monthEnd = date('Y-m-t', strtotime($si['month'] . '-01'));
+            $events[] = [$monthEnd, 6, (int) $si['id'], ['interest' => $c($si['amount']), 'interest_in_balance' => false,
+                'details' => 'Savings interest for ' . date('F Y', strtotime($si['month'] . '-01')) . ' (held)']];
+        }
+        if (!$hasOld) {
+            foreach ($q('SELECT amount, as_at FROM old_system_interest_payable WHERE user_id = ? AND amount <> 0', [$id]) as $op) {
+                $events[] = [$op['as_at'], 0, 0, ['interest' => $c($op['amount']), 'interest_in_balance' => false, 'details' => 'Savings interest owed from the old system (held)']];
+            }
+        }
+        foreach ($q("SELECT id, amount, paid_on, reference FROM savings_interest_payouts WHERE user_id = ? AND method = 'cash'", [$id]) as $po) {
+            $events[] = [$po['paid_on'], 7, (int) $po['id'], ['vno' => $po['reference'], 'interest' => -$c($po['amount']), 'interest_in_balance' => false, 'details' => 'Savings interest paid in cash']];
         }
         foreach ($q("SELECT id, loan_no, amount, disbursed_on, disbursement_ref, source FROM loans WHERE user_id = ? AND disbursed_on IS NOT NULL AND status IN ('active', 'closed')", [$id]) as $l) {
             // a loan brought in from the old records is already in the old history
@@ -342,14 +329,16 @@ final class TransactionController
         $savings = 0;
         $principal = 0;
         $interest = 0;
+        $held = 0; // savings interest held for the member, apart from their savings
         $opening = null;
         $rows = [];
         $totals = ['shares' => 0, 'share' => 0, 'savings' => 0, 'interest' => 0, 'loan_issue' => 0, 'loan_paid' => 0, 'interest_charge' => 0, 'interest_paid' => 0];
         // reads the running figures as they are now (a reference, not a copy)
         $shareTotal = 0;
-        $snapshot = function () use (&$savings, &$principal, &$interest, &$shareTotal, $price): array {
+        $snapshot = function () use (&$savings, &$principal, &$interest, &$shareTotal, &$held, $price): array {
             return [
                 'savings' => Money::toDecimal($savings), 'loan' => Money::toDecimal($principal), 'loan_interest' => Money::toDecimal($interest),
+                'interest_held' => Money::toDecimal($held),
                 // share capital held, and how many shares that is
                 'shares' => Money::toDecimal($shareTotal), 'share_count' => $price > 0 ? intdiv($shareTotal, $price) : null,
             ];
@@ -361,8 +350,9 @@ final class TransactionController
             if ($date >= $from && $opening === null) {
                 $opening = $snapshot();
             }
-            $e += ['shares' => 0, 'share' => 0, 'savings' => 0, 'interest' => 0, 'interest_in_balance' => true, 'loan' => 0, 'loan_int' => 0];
+            $e += ['vno' => null, 'shares' => 0, 'share' => 0, 'savings' => 0, 'interest' => 0, 'interest_in_balance' => true, 'loan' => 0, 'loan_int' => 0];
             $savings += $e['savings'] + ($e['interest_in_balance'] ? $e['interest'] : 0);
+            $held += $e['interest_in_balance'] ? 0 : $e['interest'];
             $principal += $e['loan'];
             $interest += $e['loan_int'];
             $shareTotal += $e['share'];

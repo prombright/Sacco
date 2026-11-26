@@ -70,7 +70,6 @@ const router = createRouter({
         { path: 'admin/reports', name: 'reports', component: () => import('@/pages/admin/ReportsPage.vue'), meta: { admin: true, title: 'Reports' } },
         { path: 'admin/settings', name: 'settings', component: () => import('@/pages/admin/SettingsPage.vue'), meta: { admin: true, title: 'Setup & rules' } },
         { path: 'users', name: 'users', component: () => import('@/pages/admin/UsersPage.vue'), meta: { admin: true, title: 'Members' } },
-        { path: 'members/:id(\\d+)/full-statement', name: 'member-full-statement', component: () => import('@/pages/FullStatementPage.vue'), meta: { admin: true, title: 'Full statement' } },
         { path: 'members/:id(\\d+)', name: 'member', component: () => import('@/pages/admin/MemberPage.vue'), meta: { admin: true, title: 'Member' } },
         // Each section of the office menu opens on its own dashboard
         { path: 'office/members', name: 'section-members', component: () => import('@/pages/admin/SectionPage.vue'), meta: { admin: true, title: 'Members' } },

@@ -12,9 +12,10 @@ use Sacco\Http\Response;
 use Sacco\Support\Notify;
 
 /**
- * Members write to the SACCO office and the super admins answer: one conversation per member.
- * Members see the office's answers as from "SACCO office" (not who wrote them); inside the office
- * the inbox shows who answered. The super admins hear of each new message, the member of each answer.
+ * Members write to the SACCO office and the office answers (super admins and admins; staff can
+ * read but not answer): one conversation per member. Members see the office's answers as from
+ * "SACCO office" (not who wrote them); inside the office the inbox shows who answered. Super admins
+ * and admins hear of each new message, the member of each answer.
  */
 final class OfficeChatController
 {
@@ -41,8 +42,8 @@ final class OfficeChatController
             Response::error('You have sent many messages in the last hour. The office will answer; please wait a little.', 429);
         }
         $db->prepare('INSERT INTO office_messages (member_id, sender_id, from_office, body) VALUES (?, ?, 0, ?)')->execute([$me['id'], $me['id'], $body]);
-        // Every active super admin hears of it (not the writer, if they are one through office access)
-        $supers = $db->prepare("SELECT id FROM users WHERE role = 'super_admin' AND status = 'active' AND COALESCE(linked_member_id, 0) <> ?");
+        // Every active super admin and admin hears of it (not the writer, if they are one through office access)
+        $supers = $db->prepare("SELECT id FROM users WHERE role IN ('super_admin', 'admin') AND status = 'active' AND COALESCE(linked_member_id, 0) <> ?");
         $supers->execute([$me['id']]);
         foreach ($supers->fetchAll(\PDO::FETCH_COLUMN) as $sid) {
             Notify::member((int) $sid, 'member_message', 'Message from ' . $me['full_name'], mb_strimwidth($body, 0, 160, '…'), '/admin/inbox?member=' . $me['id']);
@@ -50,7 +51,7 @@ final class OfficeChatController
         Response::ok(['messages' => $this->thread((int) $me['id'], true)], 201);
     }
 
-    /** GET /api/office-chat (super admin) - every conversation, newest first, with what is unread */
+    /** GET /api/office-chat (office) - every conversation, newest first, with what is unread */
     public function inbox(Request $request): never
     {
         $db = Database::tenant();
@@ -64,7 +65,7 @@ final class OfficeChatController
         $last = $db->prepare('SELECT body, from_office FROM office_messages WHERE id = ?');
         $out = [];
         foreach ($rows as $r) {
-            // A super admin's own conversation (as a member) is answered by the others
+            // An office person's own conversation (as a member) is answered by the others
             if (Auth::isMe((int) $r['member_id'])) {
                 continue;
             }
@@ -80,21 +81,26 @@ final class OfficeChatController
         Response::ok(['conversations' => $out]);
     }
 
-    /** GET /api/office-chat/{member} (super admin) - one conversation; the member's messages are now read */
+    /** GET /api/office-chat/{member} (office) - one conversation; read by someone who can answer, the member's messages are now read */
     public function show(Request $request): never
     {
         $member = $this->findMember((int) $request->param('member'));
-        Database::tenant()->prepare('UPDATE office_messages SET read_at = NOW() WHERE member_id = ? AND from_office = 0 AND read_at IS NULL')->execute([$member['id']]);
+        if (self::canAnswer() && !Auth::isMe((int) $member['id'])) {
+            Database::tenant()->prepare('UPDATE office_messages SET read_at = NOW() WHERE member_id = ? AND from_office = 0 AND read_at IS NULL')->execute([$member['id']]);
+        }
         Response::ok(['member' => ['id' => (int) $member['id'], 'full_name' => $member['full_name'], 'account_no' => $member['account_no'], 'phone' => $member['phone']],
-            'messages' => $this->thread((int) $member['id'], false)]);
+            'messages' => $this->thread((int) $member['id'], false), 'can_answer' => self::canAnswer() && !Auth::isMe((int) $member['id'])]);
     }
 
-    /** POST /api/office-chat/{member} { body } (super admin) - an answer; the member is told */
+    /** POST /api/office-chat/{member} { body } (super admin or admin) - an answer; the member is told */
     public function reply(Request $request): never
     {
         $member = $this->findMember((int) $request->param('member'));
+        if (!self::canAnswer()) {
+            Response::error('Staff can read what members write; a super admin or an admin answers them.', 403);
+        }
         if (Auth::isMe((int) $member['id'])) {
-            Response::error('This is your own conversation: another super admin answers it.', 403);
+            Response::error('This is your own conversation: someone else in the office answers it.', 403);
         }
         $body = $this->body($request);
         Database::tenant()->prepare('INSERT INTO office_messages (member_id, sender_id, from_office, body) VALUES (?, ?, 1, ?)')->execute([$member['id'], Auth::id(), $body]);
@@ -118,6 +124,12 @@ final class OfficeChatController
             'read' => $r['read_at'] !== null,
             'sender' => $r['from_office'] ? ($forMember ? 'SACCO office' : $r['sender']) : $r['sender'],
         ], $s->fetchAll()));
+    }
+
+    /** Super admins and admins answer; staff only read */
+    private static function canAnswer(): bool
+    {
+        return in_array(Auth::user()['role'], [Roles::SUPER_ADMIN, Roles::ADMIN], true);
     }
 
     private function body(Request $request): string

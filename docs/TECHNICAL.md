@@ -133,7 +133,7 @@ backend/
     Http/                 Request, Response, Router
     Auth/                 Auth (sessions), DevAuth, Roles, OfficeAccess, Passwords, Throttle, Totp
     Controllers/          41 controllers, one per area
-    Loans/                Loans (rules + engine), LoanMath, Credit, Reminders, Statements, FullStatement
+    Loans/                Loans (rules + engine), LoanMath, Credit, Reminders, Statements
     Support/              Ledger, Books, Approvals, Audit, Notify, Outbox, Mailer, Backup, OffsiteBackup,
                           Migrator, Money, Periods, Savings, SavingsInterest, Earnings, Settings, ...
   database/
@@ -591,8 +591,15 @@ limit = to_clear + multiplier × slow_payer_percent × max(0, savings − owed)
   (`Loans::coverNeeded`). That part of the borrower's savings is held behind their own loan.
 - A loan no bigger than the borrower's savings needs no guarantor. Otherwise at least one is
   needed.
-- A guarantor accepts or declines online. Accepting ties up that much of their free savings. A
-  guarantor may agree to less than asked.
+- A loan within the member's own savings has **no guarantors at all**: the application skips the
+  step and nobody is asked.
+- One guarantor is enough when they cover what is needed. A guarantor accepts or declines online,
+  and may agree to less than asked. Accepting ties up that much of their free savings, never more
+  than the loan still needs.
+- When a guarantor agrees to less or declines, the borrower is told how much still needs a
+  guarantor (`Loans::guaranteeShortfall`, `unasked`) and asks another member from the loan page.
+- Once the loan is covered it goes to the office, and anyone asked who has not answered is
+  released and told (`Loans::advance`).
 - What is held goes down as the borrower repays, and is released when the loan closes.
 
 #### The life of a loan
@@ -613,7 +620,15 @@ pending_guarantors -> pending_approval -> approved (fee taken) -> active (paid o
   them.
 - **Paying off early.** Interest is charged only up to the current month.
 - **Collateral** (land titles, logbooks) is recorded and marked returned when the loan is repaid.
-- **Approval letters** are made as PDFs in the browser.
+- **Approval letters** are made as PDFs in the browser, while a loan is approved and waiting for
+  its cheque.
+- **The loan form.** When a loan approved in this system is paid out, the member is sent a message
+  (and its email copy) with the monthly payment, the first and last due dates and the total to
+  repay, and their loan page offers the loan form (PDF, `documents.ts: downloadLoanForm`): the
+  SACCO's letter addressed to them, the loan and its terms, who approved and paid it out, the
+  guarantors, every payment by due date as set at payout, and signature lines. The data comes
+  from `GET /api/loans/{id}/form` (`LoanController::formData`). The office finds every form under
+  Loans > Loan forms (`GET /api/loan-forms`). Loans brought in from the old records have none.
 
 #### The month-by-month engine (`Loans::applyPayments`)
 
@@ -697,12 +712,18 @@ Portfolio-at-risk (PAR) is reported by age band.
     then on.
 - It runs by itself (`SavingsInterest::runIfDue`) on the daily run.
 
-### 8.8 Statements and reports (`ReportController`, `MonthlyStatementController`, `Loans/Statements`, `Loans/FullStatement`)
+### 8.8 Statements and reports (`ReportController`, `MonthlyStatementController`, `TransactionController::ledger`, `Loans/Statements`)
 
-- **Statement:** any period, savings and shares, In/Out/Balance, printable.
-- **Full statement** (`FullStatement`): as detailed as the old system's. Every entry on shares,
-  savings, savings interest, loans and loan interest is in one list by date, with running savings
-  and loan balances. The old system's history runs on into the new.
+- **The member statement** (`StatementPrintPage`, `TransactionController::ledger`): one ledger, laid
+  out the way the old system printed it, for any period. Members open it as "My statement"; the
+  office opens it from a member's Documents menu and from the monthly statements. It shows:
+  - every entry on shares, savings and loans in date order, with the running savings balance
+    (Run Bal), loan interest still owed (Run Int.) and loan plus interest owed (Ln + Int.);
+  - the old system's history, entry by entry, running on into the new;
+  - in the Interest column, the savings interest **held** for the member: each month's interest,
+    what the old system owed, and payouts (in cash, or into savings, which also shows in the
+    Savings column). "Savings interest held" at the top is what is held at the end of the period;
+  - the period's totals, on screen, in PDF and in Excel.
 - **Monthly statement:** each member's month in a few lines. It is sent automatically on the first
   daily run of a month when the office has turned it on, and the office can print it.
 - **Reports:**
@@ -758,7 +779,9 @@ Amounts brought in from the old records are counted on the day they were brought
 - **Write to the office:** each member has one conversation with the office.
   - Members see the answers as from "SACCO office".
   - Inside the office the inbox shows who answered.
-  - Super admins answer and hear of each new message; the member hears of each answer.
+  - Super admins and admins answer and hear of each new message; staff can read but not answer.
+    Nobody answers their own conversation. The member hears of each answer.
+  - Members reach it from "Write to the office" on their dashboard and in the menu.
 
 ### 8.12 The office's own books and controls (`CashbookController`, `BankRecController`, `FinanceController`, `AccountingController`)
 
@@ -1130,9 +1153,12 @@ npm run dev                                       (http://localhost:5174, /api g
 ```
 
 - **After every pull:** run `php backend/bin/migrate.php` and `npm install` in `frontend`.
-- **To see the built app through Apache** at http://localhost/sacco, run `npm run build:local`.
-  In Git Bash, prefix it with `MSYS_NO_PATHCONV=1`, or `--base=/sacco/` is turned into a Windows
-  path.
+- **To see the built app through Apache** at http://localhost/sacco, run `npm run build:local`
+  (it writes `frontend/dist`, which is not committed). In Git Bash, prefix it with
+  `MSYS_NO_PATHCONV=1`, or `--base=/sacco/` is turned into a Windows path.
+- **Before committing any front-end change, run `npm run build`** (it writes the live build,
+  `frontend/dist-live`, with its fingerprint) and commit `dist-live` with the change.
+  `npm run check:live` tells you whether it is up to date; `npm run build:both` makes both builds.
 - **Type check:** `npm run type-check`, which is part of every build.
 
 **Rule for money changes:** test them on a **copy** of the database, never on real data.
@@ -1176,26 +1202,37 @@ mode, on phone and desktop widths, with headless Edge screenshots.
 **The live site** is `https://staffsacco.stmark.sc.ug`, on the school's cPanel server. It is
 deployed by cPanel **Git Version Control**.
 
-1. Work is tested on localhost first, then committed and pushed to `main` on GitHub.
-2. On the server, the repository is updated from GitHub ("Update from Remote"), then deployed
-   ("Deploy HEAD Commit").
-3. `.cpanel.yml` runs the server's deploy script (`~/bin/deploy-staffsacco.sh`), which:
-   1. builds the front end;
-   2. copies `backend/` and `frontend/dist` into the site's folder;
+**The app is not built on the server.** cPanel limits a process to about 4 GB of memory and the
+Vite build needs far more, so the build is made on a developer's machine and committed:
+
+- `npm run build` (in `frontend/`) builds the live app into **`frontend/dist-live`**, and writes
+  `dist-live/source-hash.txt`: a fingerprint of everything the app is built from
+  (`frontend/scripts/source-hash.mjs`: git's blob ids of the front-end sources and build settings).
+- `dist-live` is committed with the change. `frontend/dist` (the localhost build) is not.
+
+**To deploy:**
+
+1. Test on localhost. Run `npm run build` and commit the change together with `frontend/dist-live`.
+   Push to `main` on GitHub.
+2. In cPanel, Git Version Control: "Update from Remote", then "Deploy HEAD Commit". Or over SSH:
+
+   ```
+   uapi VersionControl update repository_root=<repository folder> branch=main
+   uapi VersionControlDeployment create repository_root=<repository folder>
+   ```
+
+   "Update from Remote" (the first command) is required. Without it, the server deploys its old
+   checkout.
+3. `.cpanel.yml` runs **`tools/deploy-staffsacco.sh`**, kept in the repository. It:
+   1. works out the fingerprint of the code it was given, the same way, and **refuses to deploy**
+      (changing nothing) if `dist-live` was built from older code. The fix is to run
+      `npm run build`, commit `dist-live`, push and deploy again;
+   2. copies `backend/` and `frontend/dist-live` (as `frontend/dist`) into the site's folder;
    3. keeps the server's own files (`backend/.env`, `backend/storage`, `.htaccess` parts);
-   4. backs up the databases;
+   4. backs up the databases into `~/private_backups`;
    5. runs the migrations.
 
-**The cPanel button can fail.** The cPanel interface limits processes to 4 GB of memory, and the
-Vite build needs more. The same two steps then run over SSH, where no such limit applies:
-
-```
-uapi VersionControl update repository_root=<repository folder> branch=main
-uapi VersionControlDeployment create repository_root=<repository folder>
-```
-
-The first command is required. Without it, the deploy rebuilds the server's old checkout. The
-deployment log is in `~/.cpanel/logs/` (`vc_*_git_deploy.log`).
+The deployment log is in `~/.cpanel/logs/` (`vc_*_git_deploy.log`).
 
 **After a deploy:**
 
@@ -1206,8 +1243,8 @@ deployment log is in `~/.cpanel/logs/` (`vc_*_git_deploy.log`).
 **Setting up a new server:**
 
 1. Create the database and its user in cPanel.
-2. Clone the repository with cPanel Git Version Control, and create the deploy script from the
-   steps above.
+2. Clone the repository with cPanel Git Version Control, and adjust the paths and database names at
+   the top of `tools/deploy-staffsacco.sh` (and the path in `.cpanel.yml`) if they differ.
 3. Write `backend/.env` with `APP_ENV=production`, `APP_DEBUG=false`, the database settings and
    `APP_URL`.
 4. Create the SACCO and a developer account with `bin/create-sacco.php` and
@@ -1215,9 +1252,6 @@ deployment log is in `~/.cpanel/logs/` (`vc_*_git_deploy.log`).
 5. Turn on SSL for the domain (AutoSSL).
 6. Add the daily cron job (section 12).
 7. Set up email (`MAIL_DRIVER`) and the off-site backup on the Backup page.
-
-`docs/DEPLOY.md` describes an older manual method (uploading files to an earlier subdomain). This
-section supersedes it.
 
 ---
 
@@ -1262,7 +1296,8 @@ a browser.
   - `<script setup lang="ts">`;
   - the shared classes and components (`PageHeader`, `ReportView`, `Modal`, `Money`);
   - text in plain words for SACCO members, not accounting or computer jargon.
-- **Front-end build:** `frontend/dist` is not committed. The server builds it on deploy.
+- **Front-end build:** the live build, `frontend/dist-live`, is committed with every front-end
+  change (`npm run build`); the server never builds. `frontend/dist` (localhost) is not committed.
 - **Secrets:** never in git. The repository is public.
 - **Plain language.** Messages, labels and errors are written for the office and members, in plain
   English.
@@ -1278,20 +1313,21 @@ These are the points a new maintainer most needs to know:
 2. **Old-system loans** keep their fixed schedules up to `loan_rolling_from` (2026-11-01). Their
    past repayments came in as one lump on the old system's balance date. Do not move that setting
    earlier.
-3. **The cPanel "Deploy" button can fail** on memory. Use the SSH commands in section 18.
+3. **A deploy refuses an out-of-date build.** If someone forgets `npm run build` before
+   committing, nothing changes on the live site; build, commit `dist-live` and deploy again.
 4. **The daily cron job** should be set on the live server so reminders, month closing, savings
    interest and backups happen even on days nobody signs in.
 5. **The off-site backup** needs email set up (`MAIL_DRIVER`), a backup password and at least one
    address on the Backup page. Until then the only backups are the deploy-time ones and manual
    downloads.
 6. **Office accounts should turn on two-step login.**
-7. **There are two member statements:** the office's Full statement and a statement page added in
-   the redesign. One of them may be retired later.
+7. **One member statement.** The separate office "Full statement" was retired in November 2026;
+   its savings-interest detail moved into the member statement.
 8. **The Luganda and Kiswahili translations** need checking by a native speaker.
 9. **Mobile money (MTN, Airtel) and SMS gateways** are not yet connected. Payments are recorded by
    the office, and messages go in the app and by email. When gateways are added, payments must
    post through `Ledger`, and the gateways' callbacks must be verified and idempotent.
-10. **The `docs/DEPLOY.md` steps are out of date.** See section 18.
+10. **`docs/DEPLOY.md`** now only points to section 18.
 11. **Clearing the data for a fresh start** (`clear-data.php`) is a one-time, committee-approved
     step. A backup is the only undo.
 
@@ -1350,6 +1386,7 @@ Controllers may apply finer rules inside.
 | Loans - members | `GET` | `/api/me/loans` | `LoanController::mine` | Members only (own money) |
 | Loans - members | `POST` | `/api/loans` | `LoanController::store` | Members only (own money) |
 | Loans - members | `GET` | `/api/loans/{id}` | `LoanController::show` | Signed in |
+| Loans - members | `GET` | `/api/loans/{id}/form` | `LoanController::form` | Signed in |
 | Loans - members | `POST` | `/api/loans/{id}/guarantors` | `LoanController::addGuarantor` | Members only (own money) |
 | Loans - members | `POST` | `/api/loans/{id}/guarantors/{gid}/replace` | `LoanController::replaceGuarantor` | Signed in |
 | Loans - members | `POST` | `/api/loans/{id}/cancel` | `LoanController::cancel` | Signed in |
@@ -1358,6 +1395,7 @@ Controllers may apply finer rules inside.
 | Loans - members | `POST` | `/api/guarantees/{id}/accept` | `LoanController::accept` | Members only (own money) |
 | Loans - members | `POST` | `/api/guarantees/{id}/decline` | `LoanController::decline` | Members only (own money) |
 | Loans - admins | `GET` | `/api/loans` | `LoanController::index` | Office (super admin, admin, staff) |
+| Loans - admins | `GET` | `/api/loan-forms` | `LoanController::forms` | Office (super admin, admin, staff) |
 | Loans - admins | `POST` | `/api/loans/{id}/approve` | `LoanController::approve` | Office (super admin, admin, staff) |
 | Loans - admins | `POST` | `/api/loans/{id}/reject` | `LoanController::reject` | Office (super admin, admin, staff) |
 | Loans - admins | `POST` | `/api/loans/{id}/disburse` | `LoanController::disburse` | Office, with the 'loans' right |
@@ -1390,8 +1428,6 @@ Controllers may apply finer rules inside.
 | The office at a glance | `GET` | `/api/office/overview` | `OfficeController::overview` | Office (super admin, admin, staff) |
 | Printable statements | `GET` | `/api/me/statement` | `TransactionController::myStatement` | Members only (own money) |
 | Printable statements | `GET` | `/api/members/{id}/statement` | `TransactionController::memberStatement` | Office (super admin, admin, staff) |
-| Printable statements | `GET` | `/api/me/full-statement` | `TransactionController::myFullStatement` | Members only (own money) |
-| Printable statements | `GET` | `/api/members/{id}/full-statement` | `TransactionController::memberFullStatement` | Office (super admin, admin, staff) |
 | Bringing in many members at once from Excel | `POST` | `/api/members/import/preview` | `MemberImportController::preview` | Office (super admin, admin, staff) |
 | Bringing in many members at once from Excel | `POST` | `/api/members/import` | `MemberImportController::import` | Office, with the 'members' right |
 | Bringing a SACCO in from its old accounting system | `POST` | `/api/old-system/history` | `OldSystemImportController::history` | Super admin |
@@ -1445,13 +1481,13 @@ Controllers may apply finer rules inside.
 | Messages to members (the bell) | `GET` | `/api/me/notifications` | `NotificationController::index` | Signed in |
 | Messages to members (the bell) | `POST` | `/api/me/notifications/read` | `NotificationController::read` | Signed in |
 | Messages to members (the bell) | `POST` | `/api/me/welcomed` | `AuthController::welcomed` | Signed in |
-| Members write to the office; super admins answer | `GET` | `/api/me/office-chat` | `OfficeChatController::mine` | Members only (own money) |
-| Members write to the office; super admins answer | `POST` | `/api/me/office-chat` | `OfficeChatController::send` | Members only (own money) |
-| Members write to the office; super admins answer | `GET` | `/api/office-chat` | `OfficeChatController::inbox` | Super admin |
-| Members write to the office; super admins answer | `GET` | `/api/office-chat/{member}` | `OfficeChatController::show` | Super admin |
-| Members write to the office; super admins answer | `POST` | `/api/office-chat/{member}` | `OfficeChatController::reply` | Super admin |
-| Members write to the office; super admins answer | `GET` | `/api/me/message-settings` | `NotificationController::settings` | Signed in |
-| Members write to the office; super admins answer | `PATCH` | `/api/me/message-settings` | `NotificationController::saveSettings` | Signed in |
+| Members write to the office; the office answers | `GET` | `/api/me/office-chat` | `OfficeChatController::mine` | Members only (own money) |
+| Members write to the office; the office answers | `POST` | `/api/me/office-chat` | `OfficeChatController::send` | Members only (own money) |
+| Members write to the office; the office answers | `GET` | `/api/office-chat` | `OfficeChatController::inbox` | Office (super admin, admin, staff) |
+| Members write to the office; the office answers | `GET` | `/api/office-chat/{member}` | `OfficeChatController::show` | Office (super admin, admin, staff) |
+| Members write to the office; the office answers | `POST` | `/api/office-chat/{member}` | `OfficeChatController::reply` | Office (super admin, admin, staff) |
+| Members write to the office; the office answers | `GET` | `/api/me/message-settings` | `NotificationController::settings` | Signed in |
+| Members write to the office; the office answers | `PATCH` | `/api/me/message-settings` | `NotificationController::saveSettings` | Signed in |
 | The developer portal: every SACCO on this installation | `GET` | `/api/dev/me` | `DevController::me` | Public |
 | The developer portal: every SACCO on this installation | `POST` | `/api/dev/login` | `DevController::login` | Public |
 | The developer portal: every SACCO on this installation | `POST` | `/api/dev/logout` | `DevController::logout` | Signed in (also before the temporary password is changed) · developer |

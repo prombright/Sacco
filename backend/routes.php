@@ -161,8 +161,6 @@ $router->get('/api/office/overview', [OfficeController::class, 'overview'], $adm
 // Printable statements
 $router->get('/api/me/statement', [TransactionController::class, 'myStatement'], $members);
 $router->get('/api/members/{id}/statement', [TransactionController::class, 'memberStatement'], $admins);
-$router->get('/api/me/full-statement', [TransactionController::class, 'myFullStatement'], $members);
-$router->get('/api/members/{id}/full-statement', [TransactionController::class, 'memberFullStatement'], $admins);
 
 // Bringing in many members at once from Excel
 $router->post('/api/members/import/preview', [MemberImportController::class, 'preview'], $admins);
@@ -237,12 +235,12 @@ $router->delete('/api/notices/{id}', [NoticeController::class, 'end'], $edit('no
 $router->get('/api/me/notifications', [NotificationController::class, 'index']);
 $router->post('/api/me/notifications/read', [NotificationController::class, 'read']);
 $router->post('/api/me/welcomed', [AuthController::class, 'welcomed']);
-// Members write to the office; super admins answer
+// Members write to the office; the office answers
 $router->get('/api/me/office-chat', [\Sacco\Controllers\OfficeChatController::class, 'mine'], $members);
 $router->post('/api/me/office-chat', [\Sacco\Controllers\OfficeChatController::class, 'send'], $members);
-$router->get('/api/office-chat', [\Sacco\Controllers\OfficeChatController::class, 'inbox'], ['roles' => [Roles::SUPER_ADMIN]]);
-$router->get('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatController::class, 'show'], ['roles' => [Roles::SUPER_ADMIN]]);
-$router->post('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatController::class, 'reply'], ['roles' => [Roles::SUPER_ADMIN]]);
+$router->get('/api/office-chat', [\Sacco\Controllers\OfficeChatController::class, 'inbox'], $admins);
+$router->get('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatController::class, 'show'], $admins);
+$router->post('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatController::class, 'reply'], $admins);
 $router->get('/api/me/message-settings', [NotificationController::class, 'settings']);
 $router->patch('/api/me/message-settings', [NotificationController::class, 'saveSettings']);
 

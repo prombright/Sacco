@@ -29,6 +29,7 @@ import {
   LockClosedIcon,
   UserCircleIcon,
   UserGroupIcon,
+  ChatBubbleLeftRightIcon,
 } from '@heroicons/vue/24/outline'
 import { api, ApiError } from '@/api'
 import { useAuth } from '@/stores/auth'
@@ -195,6 +196,7 @@ const actions = computed(() => [
   { label: t('Apply for a loan'), short: t('Apply for Loan'), to: { name: 'loan-apply' }, icon: BanknotesIcon },
   { label: t('Withdraw savings'), short: t('Withdraw Savings'), to: { name: 'withdrawals' }, icon: ArrowUpTrayIcon },
   { label: t('My statement'), short: t('Statement'), to: { name: 'statement' }, icon: DocumentTextIcon },
+  { label: t('Write to the office'), short: t('Message Office'), to: { name: 'office-chat' }, icon: ChatBubbleLeftRightIcon },
   { label: t('My profile'), short: t('My Profile'), to: { name: 'profile' }, icon: UserCircleIcon },
 ])
 /** The first login welcome, once */

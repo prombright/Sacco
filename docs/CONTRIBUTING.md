@@ -15,6 +15,9 @@
 ## Before you push
 
 - `cd frontend && npm run type-check` passes.
+- Changed anything in `frontend/`? Run `npm run build` there and commit `frontend/dist-live` with it
+  (`npm run check:live` says whether it is up to date). The live server never builds the app, and
+  refuses to deploy an out-of-date `dist-live`.
 - New tables or columns are in a **new** numbered SQL file under `backend/database/tenant/` (or
   `platform/`), and `php backend/bin/migrate.php` runs cleanly on your machine.
 - No secrets: `backend/.env` stays out of git.

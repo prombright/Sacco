@@ -444,11 +444,18 @@ final class LoanController
         });
         Audit::log('loan.disbursed', 'loan', (int) $loan['id'], ['on' => $date, 'reference' => $reference, 'fee' => Money::toDecimal($fee), 'fee_from_savings' => $fromSavings]);
         $offCheque = ($fromSavings ? 0 : $fee) + $cleared;
+        // The heart of the loan form, in the message (and its email copy) itself
+        $plan = self::formData(Database::tenant(), (int) $loan['id'])['plan'];
+        $repay = array_sum(array_map(fn ($r) => Money::fromDecimal($r['total']), $plan));
+        $terms = $plan
+            ? ' Repay ' . Notify::money($plan[0]['total']) . ' a month for ' . count($plan) . ' months, from ' . date('j M Y', strtotime($plan[0]['due_date']))
+                . ' to ' . date('j M Y', strtotime(end($plan)['due_date'])) . ' (' . Notify::cents($repay) . ' in all).'
+            : '';
         Notify::member((int) $loan['user_id'], 'loan_disbursed', 'Your loan has been paid out: your loan form is ready',
             'Cheque ' . $reference . ' for ' . Notify::money(Money::toDecimal(Money::fromDecimal($loan['amount']) - $offCheque)) . ' has been issued for loan ' . $loan['loan_no']
             . ($fromSavings && $fee && !$charged ? '. The ' . Notify::cents($fee) . ' processing fee was taken from your savings' : '')
             . ($cleared ? '. It first cleared the ' . Notify::cents($cleared) . ' still owed on your earlier loan' : '')
-            . '. Your repayment schedule starts now. Your loan form, approved by the SACCO, with the loan, its terms and when each payment is due, is ready on your loan page to download and keep.', '/loans/' . $loan['id'] . '?form=1');
+            . '.' . $terms . ' Your loan form, approved by the SACCO, with the loan, its terms and the date and amount of every payment, is ready on your loan page to download and keep.', '/loans/' . $loan['id'] . '?form=1');
         Response::ok(['loan' => $this->detail((int) $loan['id'])]);
     }
 

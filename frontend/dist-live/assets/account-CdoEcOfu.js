@@ -1,0 +1,1 @@
+function n(r,e){if(r==null||r==="")return"-";const t=String(r).trim();return/^[A-Za-z]/.test(t)?t:((e==null?void 0:e.short_name)||(e==null?void 0:e.name)||"").replace(/[^A-Za-z]/g,"").slice(0,2).toUpperCase()+t}export{n as a};

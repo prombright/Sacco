@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build --outDir dist-live --emptyOutDir && node scripts/source-hash.mjs > dist-live/source-hash.txt",
     "build:local": "vue-tsc --noEmit && vite build --base=/sacco/",
+    "build:both": "npm run build && vite build --base=/sacco/",
+    "check:live": "node scripts/check-live.mjs",
     "type-check": "vue-tsc --noEmit",
     "preview": "vite preview"
   },
