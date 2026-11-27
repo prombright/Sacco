@@ -101,7 +101,7 @@ function ago(at: string) {
 
     <div v-if="open" class="fixed inset-0 z-30" @click="open = false" />
     <!-- Phones: the panel spans the screen under the top bar (beside the bell it ran off the left edge) -->
-    <div v-if="open" class="card fixed inset-x-3 top-[4.25rem] z-40 overflow-hidden shadow-lift sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[25rem]" role="dialog" aria-label="Messages">
+    <div v-if="open" class="card fixed text-ink inset-x-3 top-[4.25rem] z-40 overflow-hidden shadow-lift sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[25rem]" role="dialog" aria-label="Messages">
       <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <p class="font-semibold">Messages</p>
         <div class="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 text-xs font-semibold" role="radiogroup" aria-label="Show">
@@ -120,7 +120,8 @@ function ago(at: string) {
                 <span class="text-sm font-semibold">{{ n.title }}</span>
                 <span v-if="!n.read_at" class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-saffron-500" aria-label="New" />
               </span>
-              <span class="mt-0.5 block whitespace-pre-line text-sm text-gray-600">{{ n.body }}</span>
+              <!-- Two lines here; the whole message is on the Messages page -->
+              <span class="mt-0.5 line-clamp-2 text-sm text-gray-600">{{ n.body }}</span>
               <span class="mt-1 block text-xs text-gray-400">{{ ago(n.created_at) }}</span>
             </span>
           </button>
