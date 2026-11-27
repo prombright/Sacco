@@ -205,9 +205,64 @@ const bars = computed(() => {
 
     <div v-if="error" class="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ error }}</div>
 
-    <GoLiveCard v-if="auth.isSuperAdmin" class="mt-6" />
+    <GoLiveCard v-if="auth.isSuperAdmin && !data" class="mt-6" />
 
     <template v-if="data">
+      <!-- Headline figures: the same card as everywhere (gold tile, label, figure, detail), each with
+           one accent colour that means something: green healthy, blue money out, red late, navy people -->
+      <section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Headline figures">
+        <div class="reveal stat-card">
+          <div class="stat-card-top">
+            <span class="tile-green stat-card-icon"><ShieldCheckIcon class="h-5 w-5" aria-hidden="true" /></span>
+            <p class="stat-card-label">Loans on time</p>
+          </div>
+          <div class="mt-3 flex items-center gap-4">
+            <span class="relative inline-flex h-16 w-16 shrink-0 items-center justify-center">
+              <svg viewBox="0 0 100 100" class="h-16 w-16 -rotate-90" aria-hidden="true">
+                <circle cx="50" cy="50" r="42" fill="none" stroke-width="11" class="stroke-gray-100" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke-width="11" stroke-linecap="round" class="ring-fill stroke-emerald-500" :style="{ '--ring': ringLen }" :stroke-dasharray="ringLen" :stroke-dashoffset="ringLen * (1 - onTime / 100)" />
+              </svg>
+              <span class="absolute text-sm font-extrabold text-emerald-700"><CountUp :value="onTime" :format="(n: number) => `${n}%`" /></span>
+            </span>
+            <p class="text-sm text-gray-600">Of what members owe, this much isn't late</p>
+          </div>
+        </div>
+        <RouterLink :to="{ name: 'loan-portfolio' }" class="reveal stat-card" style="--i: 1">
+          <div class="stat-card-top">
+            <span class="tile-blue stat-card-icon"><BanknotesIcon class="h-5 w-5" aria-hidden="true" /></span>
+            <p class="stat-card-label">Loans outstanding</p>
+          </div>
+          <p class="stat-card-figure text-[#2f6bff] dark:text-[#8fb0ff]"><CountUp :value="data.totals.loans_outstanding" :delay="150" /></p>
+          <div class="mt-auto flex items-end justify-between gap-2 pt-2">
+            <p class="stat-card-note !mt-0">{{ data.totals.active_loans }} active loan{{ data.totals.active_loans === 1 ? '' : 's' }}</p>
+            <span class="flex h-10 items-end gap-1" role="img" :aria-label="`Repayments collected, the last ${bars.length} months`">
+              <span v-for="(v, i) in bars" :key="i" class="w-2 rounded-sm bg-[#2f6bff]" :style="{ height: v + '%', opacity: 0.35 + (0.65 * (i + 1)) / bars.length }" />
+            </span>
+          </div>
+        </RouterLink>
+        <RouterLink :to="{ name: 'reports' }" class="reveal stat-card" style="--i: 2" :class="{ 'stat-card-alert': data.totals.loans_in_arrears }">
+          <div class="stat-card-top">
+            <span class="tile-red stat-card-icon"><ExclamationTriangleIcon class="h-5 w-5" aria-hidden="true" /></span>
+            <p class="stat-card-label">In arrears</p>
+            <span v-if="data.totals.loans_in_arrears && Number(data.totals.loans_outstanding)" class="ml-auto rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold tabular-nums text-red-700">{{ Math.round((Number(data.totals.arrears) / Number(data.totals.loans_outstanding)) * 100) }}%</span>
+          </div>
+          <p class="stat-card-figure" :class="data.totals.loans_in_arrears ? 'text-red-600' : 'text-emerald-700'"><CountUp :value="data.totals.arrears" :delay="300" /></p>
+          <p class="stat-card-note">
+            {{ data.totals.loans_in_arrears ? `${data.totals.loans_in_arrears} loan${data.totals.loans_in_arrears === 1 ? '' : 's'} behind on repayments` : 'Every loan is up to date' }}
+          </p>
+        </RouterLink>
+        <RouterLink :to="{ name: 'users' }" class="reveal stat-card" style="--i: 3">
+          <div class="stat-card-top">
+            <span class="icon-gold stat-card-icon"><UsersIcon class="h-5 w-5" aria-hidden="true" /></span>
+            <p class="stat-card-label">Active members</p>
+          </div>
+          <p class="stat-card-figure text-[#16133a] dark:text-white"><CountUp :value="data.totals.members" :format="(n: number) => n.toLocaleString()" :delay="450" /></p>
+          <p class="stat-card-note"><span v-if="data.totals.new_members_this_month" class="mr-1 rounded-full bg-[#efe8fe] px-1.5 py-0.5 font-bold text-[#6a1ff5] dark:bg-white/10 dark:text-navy-200">+{{ data.totals.new_members_this_month }}</span>joined this month</p>
+        </RouterLink>
+      </section>
+
+      <GoLiveCard v-if="auth.isSuperAdmin" class="mt-5" />
+
       <div class="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
       <!-- Needs your attention -->
       <section class="card" aria-labelledby="todo">
@@ -260,58 +315,6 @@ const bars = computed(() => {
       </section>
       </div>
 
-      <!-- Headline figures: the same card as everywhere (gold tile, label, figure, detail), each with
-           one accent colour that means something: green healthy, blue money out, red late, navy people -->
-      <section class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Headline figures">
-        <div class="reveal stat-card">
-          <div class="stat-card-top">
-            <span class="tile-green stat-card-icon"><ShieldCheckIcon class="h-5 w-5" aria-hidden="true" /></span>
-            <p class="stat-card-label">Loans on time</p>
-          </div>
-          <div class="mt-3 flex items-center gap-4">
-            <span class="relative inline-flex h-16 w-16 shrink-0 items-center justify-center">
-              <svg viewBox="0 0 100 100" class="h-16 w-16 -rotate-90" aria-hidden="true">
-                <circle cx="50" cy="50" r="42" fill="none" stroke-width="11" class="stroke-gray-100" />
-                <circle cx="50" cy="50" r="42" fill="none" stroke-width="11" stroke-linecap="round" class="ring-fill stroke-emerald-500" :style="{ '--ring': ringLen }" :stroke-dasharray="ringLen" :stroke-dashoffset="ringLen * (1 - onTime / 100)" />
-              </svg>
-              <span class="absolute text-sm font-extrabold text-emerald-700"><CountUp :value="onTime" :format="(n: number) => `${n}%`" /></span>
-            </span>
-            <p class="text-sm text-gray-600">Of what members owe, this much isn't late</p>
-          </div>
-        </div>
-        <RouterLink :to="{ name: 'loan-portfolio' }" class="reveal stat-card" style="--i: 1">
-          <div class="stat-card-top">
-            <span class="tile-blue stat-card-icon"><BanknotesIcon class="h-5 w-5" aria-hidden="true" /></span>
-            <p class="stat-card-label">Loans outstanding</p>
-          </div>
-          <p class="stat-card-figure text-[#2f6bff] dark:text-[#8fb0ff]"><CountUp :value="data.totals.loans_outstanding" :delay="150" /></p>
-          <div class="mt-auto flex items-end justify-between gap-2 pt-2">
-            <p class="stat-card-note !mt-0">{{ data.totals.active_loans }} active loan{{ data.totals.active_loans === 1 ? '' : 's' }}</p>
-            <span class="flex h-10 items-end gap-1" role="img" :aria-label="`Repayments collected, the last ${bars.length} months`">
-              <span v-for="(v, i) in bars" :key="i" class="w-2 rounded-sm bg-[#2f6bff]" :style="{ height: v + '%', opacity: 0.35 + (0.65 * (i + 1)) / bars.length }" />
-            </span>
-          </div>
-        </RouterLink>
-        <RouterLink :to="{ name: 'reports' }" class="reveal stat-card" style="--i: 2" :class="{ 'stat-card-alert': data.totals.loans_in_arrears }">
-          <div class="stat-card-top">
-            <span class="tile-red stat-card-icon"><ExclamationTriangleIcon class="h-5 w-5" aria-hidden="true" /></span>
-            <p class="stat-card-label">In arrears</p>
-            <span v-if="data.totals.loans_in_arrears && Number(data.totals.loans_outstanding)" class="ml-auto rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold tabular-nums text-red-700">{{ Math.round((Number(data.totals.arrears) / Number(data.totals.loans_outstanding)) * 100) }}%</span>
-          </div>
-          <p class="stat-card-figure" :class="data.totals.loans_in_arrears ? 'text-red-600' : 'text-emerald-700'"><CountUp :value="data.totals.arrears" :delay="300" /></p>
-          <p class="stat-card-note">
-            {{ data.totals.loans_in_arrears ? `${data.totals.loans_in_arrears} loan${data.totals.loans_in_arrears === 1 ? '' : 's'} behind on repayments` : 'Every loan is up to date' }}
-          </p>
-        </RouterLink>
-        <RouterLink :to="{ name: 'users' }" class="reveal stat-card" style="--i: 3">
-          <div class="stat-card-top">
-            <span class="icon-gold stat-card-icon"><UsersIcon class="h-5 w-5" aria-hidden="true" /></span>
-            <p class="stat-card-label">Active members</p>
-          </div>
-          <p class="stat-card-figure text-[#16133a] dark:text-white"><CountUp :value="data.totals.members" :format="(n: number) => n.toLocaleString()" :delay="450" /></p>
-          <p class="stat-card-note"><span v-if="data.totals.new_members_this_month" class="mr-1 rounded-full bg-[#efe8fe] px-1.5 py-0.5 font-bold text-[#6a1ff5] dark:bg-white/10 dark:text-navy-200">+{{ data.totals.new_members_this_month }}</span>joined this month</p>
-        </RouterLink>
-      </section>
 
       <!-- Trends -->
       <div class="mt-8 flex items-center justify-between gap-3">
