@@ -59,7 +59,7 @@ async function receiptQr(text: string, logo: { data: string } | null): Promise<s
   const size = 600
   const canvas = document.createElement('canvas')
   // high error correction, so the logo over the middle does not stop it scanning
-  await QR.toCanvas(canvas, text, { errorCorrectionLevel: 'H', margin: 1, width: size, color: { dark: '#16133a', light: '#ffffff' } })
+  await QR.toCanvas(canvas, text, { errorCorrectionLevel: 'H', margin: 1, width: size, color: { dark: '#141a45', light: '#ffffff' } })
   if (logo) {
     const img = await new Promise<HTMLImageElement | null>((resolve) => {
       const i = new Image()
@@ -104,7 +104,7 @@ export async function downloadReceipt(r: Receipt, member: ReceiptMember, who: Wh
 
   const W = 80
   const M = 5
-  const ink: [number, number, number] = [22, 19, 58]
+  const ink: [number, number, number] = [20, 26, 69]
   const grey: [number, number, number] = [110, 106, 128]
 
   /** Lays the slip out on `doc` and returns how tall it is (run once to measure, once to draw) */
@@ -213,7 +213,7 @@ export async function downloadReceipt(r: Receipt, member: ReceiptMember, who: Wh
     // the stamp
     y += 4
     const stamp = r.reversed ? 'REVERSED' : incoming ? 'RECEIVED' : 'PAID OUT'
-    const tone: [number, number, number] = r.reversed ? [210, 55, 70] : incoming ? [196, 122, 20] : [106, 31, 245]
+    const tone: [number, number, number] = r.reversed ? [210, 55, 70] : incoming ? [196, 122, 20] : [59, 63, 201]
     const ang = (-6 * Math.PI) / 180
     const cx = W / 2
     const cy = y + 5

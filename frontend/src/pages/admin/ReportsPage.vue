@@ -119,18 +119,18 @@ async function downloadSummary(row: ReportRow) {
       <div class="flex items-center gap-3">
         <span class="icon-gold inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold">{{ String(viewing.full_name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('') }}</span>
         <div class="min-w-0">
-          <p class="truncate text-lg font-bold text-[#16133a] dark:text-white">{{ viewing.full_name }}</p>
+          <p class="truncate text-lg font-bold text-[#141a45] dark:text-white">{{ viewing.full_name }}</p>
           <p class="text-xs text-gray-500">{{ report?.subtitle }}</p>
         </div>
       </div>
       <dl class="mt-4 grid grid-cols-2 gap-2">
-        <div v-for="f in facts.member" :key="f.label" class="rounded-xl border border-line bg-[#f6f4ff] px-3 py-2 dark:bg-white/5">
+        <div v-for="f in facts.member" :key="f.label" class="rounded-xl border border-line bg-[#f4f5ff] px-3 py-2 dark:bg-white/5">
           <dt class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ f.label }}</dt>
           <dd class="mt-0.5 truncate text-sm font-semibold">{{ f.value }}</dd>
         </div>
       </dl>
       <dl class="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line">
-        <div v-for="f in facts.money" :key="f.label" class="flex items-center justify-between gap-3 px-3 py-2.5" :class="f.lead ? 'bg-[#f6f4ff] font-semibold dark:bg-white/5' : ''">
+        <div v-for="f in facts.money" :key="f.label" class="flex items-center justify-between gap-3 px-3 py-2.5" :class="f.lead ? 'bg-[#f4f5ff] font-semibold dark:bg-white/5' : ''">
           <dt class="text-sm">{{ f.label }}</dt>
           <dd class="text-sm tabular-nums">{{ f.value }}</dd>
         </div>

@@ -178,7 +178,7 @@ export const sections: Section[] = [
     label: 'Reports',
     hub: 'section-reports',
     icon: ChartBarIcon,
-    tone: 'from-violet-500 to-violet-700',
+    tone: 'from-indigo-500 to-indigo-700',
     intro: 'Statements for the committee, the AGM and the auditors. Each downloads as Excel or PDF, or prints.',
     items: [
       { name: 'income', label: 'Income', description: 'Fees, subscriptions, loan interest and investments, each with who paid', icon: BanknotesIcon },

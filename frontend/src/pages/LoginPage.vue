@@ -205,10 +205,10 @@ async function submit(e: Event) {
 
 <style scoped>
 /* Like Tusome: light blue page, cream card header, white card */
-.login-bg { background-color: #f5f4fe; }
-.login-card { border-color: #e5ddfd; }
-.login-cream { background-color: #efe8fe; border-color: #e5ddfd; }
+.login-bg { background-color: #f4f5fb; }
+.login-card { border-color: #dfe2fd; }
+.login-cream { background-color: #eef0ff; border-color: #dfe2fd; }
 .dark .login-bg { background-color: rgb(var(--paper)); }
 .dark .login-card { border-color: rgb(var(--line)); }
-.dark .login-cream { background-color: rgb(124 92 245 / 0.12); border-color: rgb(124 92 245 / 0.25); }
+.dark .login-cream { background-color: rgb(92 98 224 / 0.12); border-color: rgb(92 98 224 / 0.25); }
 </style>

@@ -158,7 +158,7 @@ const thisYear = new Date().getFullYear()
             <span class="icon-gold stat-card-icon"><IdentificationIcon class="h-5 w-5" aria-hidden="true" /></span>
             <p class="stat-card-label">{{ kind === 'membership' ? 'Membership fee' : `${data.year} subscription` }}</p>
           </div>
-          <p class="stat-card-figure text-[#16133a] dark:text-white">{{ formatMoney(data.fee) }}</p>
+          <p class="stat-card-figure text-[#141a45] dark:text-white">{{ formatMoney(data.fee) }}</p>
           <p class="stat-card-note">{{ kind === 'membership' ? 'Per member, paid once' : 'Per member, per year' }}</p>
         </div>
         <div class="stat-card">
@@ -177,7 +177,7 @@ const thisYear = new Date().getFullYear()
             <p class="stat-card-label">Still unpaid</p>
             <span v-if="data.counts.unpaid" class="ml-auto rounded-full bg-saffron-100 px-2 py-0.5 text-xs font-bold tabular-nums text-saffron-700">{{ 100 - paidPct }}%</span>
           </div>
-          <p class="stat-card-figure" :class="data.counts.unpaid ? 'text-saffron-700' : 'text-[#16133a] dark:text-white'"><CountUp :value="data.totals.unpaid" :delay="150" /></p>
+          <p class="stat-card-figure" :class="data.counts.unpaid ? 'text-saffron-700' : 'text-[#141a45] dark:text-white'"><CountUp :value="data.totals.unpaid" :delay="150" /></p>
           <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"><div class="fill-bar h-full rounded-full bg-saffron-400" :style="{ width: (data.counts.unpaid ? 100 - paidPct : 0) + '%' }" /></div>
           <p class="stat-card-note">{{ data.counts.unpaid }} member{{ data.counts.unpaid === 1 ? '' : 's' }}<template v-if="data.counts.waived"> · {{ data.counts.waived }} waived</template></p>
         </div>

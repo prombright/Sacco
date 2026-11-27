@@ -193,7 +193,7 @@ const bars = computed(() => {
     <!-- The page's top: title, welcome and the clock, the quick actions on the right -->
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div class="min-w-0">
-        <h1 class="text-[1.6rem] font-extrabold leading-tight tracking-[-0.015em] text-[#16133a] dark:text-white sm:text-[2rem]">Dashboard</h1>
+        <h1 class="text-[1.6rem] font-extrabold leading-tight tracking-[-0.015em] text-[#141a45] dark:text-white sm:text-[2rem]">Dashboard</h1>
         <p class="mt-0.5 text-[0.95rem] text-gray-500">Welcome back, {{ auth.user?.full_name.split(' ')[0] }} · <span class="tabular-nums">{{ clock }}</span></p>
       </div>
       <div class="quick-actions max-sm:w-full">
@@ -256,8 +256,8 @@ const bars = computed(() => {
             <span class="icon-gold stat-card-icon"><UsersIcon class="h-5 w-5" aria-hidden="true" /></span>
             <p class="stat-card-label">Active members</p>
           </div>
-          <p class="stat-card-figure text-[#16133a] dark:text-white"><CountUp :value="data.totals.members" :format="(n: number) => n.toLocaleString()" :delay="450" /></p>
-          <p class="stat-card-note"><span v-if="data.totals.new_members_this_month" class="mr-1 rounded-full bg-[#efe8fe] px-1.5 py-0.5 font-bold text-[#6a1ff5] dark:bg-white/10 dark:text-navy-200">+{{ data.totals.new_members_this_month }}</span>joined this month</p>
+          <p class="stat-card-figure text-[#141a45] dark:text-white"><CountUp :value="data.totals.members" :format="(n: number) => n.toLocaleString()" :delay="450" /></p>
+          <p class="stat-card-note"><span v-if="data.totals.new_members_this_month" class="mr-1 rounded-full bg-[#eef0ff] px-1.5 py-0.5 font-bold text-[#3b3fc9] dark:bg-white/10 dark:text-navy-200">+{{ data.totals.new_members_this_month }}</span>joined this month</p>
         </RouterLink>
       </section>
 
@@ -269,7 +269,7 @@ const bars = computed(() => {
         <div class="card-head">
           <h2 id="todo">Today</h2>
           <span v-if="urgent" class="icon-gold rounded-full px-2.5 py-0.5 text-sm font-bold">{{ urgent }}</span>
-          <p class="ml-auto text-sm font-medium text-[#6a1ff5] dark:text-navy-200">{{ urgent ? `${urgent} thing${urgent === 1 ? '' : 's'} to act on` : 'Nothing urgent' }}</p>
+          <p class="ml-auto text-sm font-medium text-[#3b3fc9] dark:text-navy-200">{{ urgent ? `${urgent} thing${urgent === 1 ? '' : 's'} to act on` : 'Nothing urgent' }}</p>
         </div>
         <div class="p-4">
         <div v-if="tasks.length" class="grid grid-cols-2 gap-2.5 sm:gap-3">
@@ -320,7 +320,7 @@ const bars = computed(() => {
       <div class="mt-8 flex items-center justify-between gap-3">
         <h2 class="text-lg font-semibold">Trends</h2>
         <div class="flex gap-1 rounded-xl border border-line bg-surface/70 p-1 text-xs font-semibold" role="radiogroup" aria-label="Period">
-          <button v-for="r in ([6, 12] as const)" :key="r" type="button" role="radio" :aria-checked="range === r" class="rounded-md px-3 py-1" :class="range === r ? 'bg-surface text-[#6a1ff5] shadow-sm ring-1 ring-[#6a1ff5]/40' : 'text-gray-600'" @click="range = r">Last {{ r }} months</button>
+          <button v-for="r in ([6, 12] as const)" :key="r" type="button" role="radio" :aria-checked="range === r" class="rounded-md px-3 py-1" :class="range === r ? 'bg-surface text-[#3b3fc9] shadow-sm ring-1 ring-[#3b3fc9]/40' : 'text-gray-600'" @click="range = r">Last {{ r }} months</button>
         </div>
       </div>
       <section class="mt-3 grid gap-4 xl:grid-cols-5">

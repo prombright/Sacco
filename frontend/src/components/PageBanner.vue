@@ -20,7 +20,7 @@ defineProps<{ title?: string; keepNote?: boolean }>()
         <slot name="icon" />
         <div class="min-w-0">
           <slot name="above" />
-          <h1 class="mt-0.5 text-[1.5rem] font-extrabold leading-tight tracking-[-0.015em] text-[#16133a] dark:text-white sm:text-[1.95rem]"><slot name="title">{{ title }}</slot></h1>
+          <h1 class="mt-0.5 text-[1.5rem] font-extrabold leading-tight tracking-[-0.015em] text-[#141a45] dark:text-white sm:text-[1.95rem]"><slot name="title">{{ title }}</slot></h1>
           <div v-if="$slots.default" :class="{ 'phone-hide': !keepNote }" class="mt-1 text-[13px] text-gray-600 dark:text-gray-400 sm:text-[0.95rem]"><slot /></div>
           <slot name="below" />
         </div>

@@ -43,7 +43,7 @@ export const useTheme = defineStore('theme', () => {
   apply()
 
   /** Chart colours, one set for every chart: deeper in light mode, brighter on dark cards */
-  const chart = computed(() => (dark.value ? { blue: '#9d86ff', amber: '#c4a6ff' } : { blue: '#6a1ff5', amber: '#8f74f7' }))
+  const chart = computed(() => (dark.value ? { blue: '#8f96ff', amber: '#a5abfa' } : { blue: '#3b3fc9', amber: '#6b72ea' }))
 
   return { mode, dark, chart, set, toggle }
 })

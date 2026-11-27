@@ -26,17 +26,17 @@ export default {
         surface: v('surface'),
         ink: v('ink'),
         line: v('line'),
-        // The app's violet (was SMACON royal blue), from light tints to the deep sidebar indigo
+        // SMACON royal blue (was violet until 2026-11-27), from light tints to the deep sidebar indigo
         navy: {
-          50: '#f2ecff',
-          100: '#e8defe',
-          200: '#d4c2fd',
-          300: '#b48ffb',
-          600: '#6a1ff5',
-          700: '#5a1fd0',
-          800: '#4524b8',
-          900: '#2c1780',
-          950: '#1b1150',
+          50: '#eef0ff',
+          100: '#e0e3ff',
+          200: '#c7cbfd',
+          300: '#a5abfa',
+          600: '#3b3fc9',
+          700: '#3034b0',
+          800: '#2a2d9e',
+          900: '#1f2275',
+          950: '#161a55',
         },
         // The amber of SMACON's banner and app tiles: highlights and things waiting for you
         saffron: {
@@ -50,7 +50,7 @@ export default {
         },
         // Charts: validated for colour-blind separation and contrast (light; dark uses brighter blue)
         chart: {
-          primary: '#6a1ff5',
+          primary: '#3b3fc9',
           accent: '#c98a08',
         },
       },

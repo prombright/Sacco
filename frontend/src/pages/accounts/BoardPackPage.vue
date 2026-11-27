@@ -138,7 +138,7 @@ const monthName = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString
           <span class="icon-gold stat-card-icon"><component :is="c.icon" class="h-5 w-5" aria-hidden="true" /></span>
           <p class="stat-card-label">{{ c.label }}</p>
         </div>
-        <p class="stat-card-figure text-[#16133a] dark:text-white"><CountUp :value="c.raw" :format="c.format" :delay="n * 120" /></p>
+        <p class="stat-card-figure text-[#141a45] dark:text-white"><CountUp :value="c.raw" :format="c.format" :delay="n * 120" /></p>
       </div>
     </div>
 

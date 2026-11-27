@@ -120,9 +120,9 @@ async function statementPdf() {
   const W = doc.internal.pageSize.getWidth()
   const H = doc.internal.pageSize.getHeight()
   const M = 10
-  const violet: [number, number, number] = [106, 31, 245]
-  const deep: [number, number, number] = [75, 37, 188]
-  const ink: [number, number, number] = [22, 19, 58]
+  const violet: [number, number, number] = [59, 63, 201]
+  const deep: [number, number, number] = [42, 45, 158]
+  const ink: [number, number, number] = [20, 26, 69]
   const muted: [number, number, number] = [107, 104, 144]
   const tint: [number, number, number] = [246, 244, 255]
   const printed = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -412,7 +412,7 @@ async function download(kind: 'pdf' | 'excel') {
 .stmt-hero {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
   margin: -1rem -1rem 0; padding: 1.4rem 1.5rem; border-radius: 1rem 1rem 0 0;
-  background: radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.14), transparent 45%), linear-gradient(135deg, #6a24e8 0%, #4b25bc 100%);
+  background: radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.14), transparent 45%), linear-gradient(135deg, #3b3fc9 0%, #2a2d9e 100%);
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 @media (min-width: 640px) { .stmt-hero { margin: -1.5rem -1.5rem 0; padding: 1.6rem 2rem; } }
@@ -422,27 +422,27 @@ async function download(kind: 'pdf' | 'excel') {
 .stmt-facts { margin-top: 1.25rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 @media (min-width: 900px) { .stmt-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1280px) { .stmt-facts { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); } }
-.stmt-facts > div { min-width: 0; padding: 0.7rem 0.9rem; border-radius: 0.85rem; background: #f6f4ff; border: 1px solid #ebe5ff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.stmt-facts dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b6890; }
-.stmt-facts dd { margin-top: 0.15rem; font-weight: 800; color: #16133a; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.dark .stmt-facts > div { background: rgb(124 92 245 / 0.1); border-color: rgb(124 92 245 / 0.2); }
+.stmt-facts > div { min-width: 0; padding: 0.7rem 0.9rem; border-radius: 0.85rem; background: #f4f5ff; border: 1px solid #e6e8ff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stmt-facts dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #646a90; }
+.stmt-facts dd { margin-top: 0.15rem; font-weight: 800; color: #141a45; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dark .stmt-facts > div { background: rgb(92 98 224 / 0.1); border-color: rgb(92 98 224 / 0.2); }
 .dark .stmt-facts dd { color: #fff; }
 .stmt-table { width: 100%; min-width: 64rem; font-size: 0.8rem; font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; }
-.stmt-table thead th { position: sticky; top: 0; background: #efe8fe; color: #4b3f8a; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: right; padding: 0.65rem 0.55rem; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stmt-table thead th { position: sticky; top: 0; background: #eef0ff; color: #3f4689; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: right; padding: 0.65rem 0.55rem; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .stmt-table thead th:first-child { border-radius: 0.6rem 0 0 0.6rem; }
 .stmt-table thead th:last-child { border-radius: 0 0.6rem 0.6rem 0; }
 .stmt-table thead th.text-left { text-align: left; }
-.stmt-table tbody td { text-align: right; padding: 0.45rem 0.55rem; border-bottom: 1px solid #efedf6; white-space: nowrap; }
-.stmt-table tbody tr:nth-child(even) td { background: #fbfaff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stmt-table tbody td { text-align: right; padding: 0.45rem 0.55rem; border-bottom: 1px solid #eeeff6; white-space: nowrap; }
+.stmt-table tbody tr:nth-child(even) td { background: #fbfbff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .stmt-table tbody td:first-child, .stmt-table tbody td.stmt-vno, .stmt-table tbody td.stmt-details, .stmt-table tbody td.text-left { text-align: left; }
 .stmt-table tbody td.stmt-details { white-space: normal; font-size: 0.75rem; min-width: 11rem; }
 .stmt-table tbody td.stmt-vno { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
-.dark .stmt-table thead th { background: rgb(124 92 245 / 0.18); color: #d5ccff; }
+.dark .stmt-table thead th { background: rgb(92 98 224 / 0.18); color: #d5ccff; }
 .dark .stmt-table tbody td { border-color: rgb(var(--line)); }
 .dark .stmt-table tbody tr:nth-child(even) td { background: rgb(255 255 255 / 0.02); }
-.stmt-summary { margin-top: 1rem; padding: 1rem 1.1rem; border-radius: 0.9rem; background: #f6f4ff; border: 1px solid #ebe5ff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.stmt-summary dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b6890; }
-.stmt-summary dd { margin-top: 0.1rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #16133a; }
-.dark .stmt-summary { background: rgb(124 92 245 / 0.1); border-color: rgb(124 92 245 / 0.2); }
+.stmt-summary { margin-top: 1rem; padding: 1rem 1.1rem; border-radius: 0.9rem; background: #f4f5ff; border: 1px solid #e6e8ff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stmt-summary dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #646a90; }
+.stmt-summary dd { margin-top: 0.1rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #141a45; }
+.dark .stmt-summary { background: rgb(92 98 224 / 0.1); border-color: rgb(92 98 224 / 0.2); }
 .dark .stmt-summary dd { color: #fff; }
 </style>
