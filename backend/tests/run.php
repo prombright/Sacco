@@ -352,6 +352,14 @@ Guarantors: one is enough when they cover it; less means asking someone else for
         check('The third covers the 900,000: the loan goes to the office', $loanRow()['status'] === 'pending_approval');
         check('...and the fourth, who had not answered, is no longer asked', $db->query("SELECT status FROM loan_guarantors WHERE id = $g4")->fetchColumn() === 'withdrawn');
         check('One guarantor is enough when they cover it all', Loans::guarantorsNeeded(150_000_000, Loans::productRules($db, $product)) === 1);
+        // A loan type that usually has 5 guarantors still takes one who covers it; the office may ask for more
+        check('...even when the loan type usually has 5', Loans::guarantorsNeeded(150_000_000, ['min_guarantors' => 5] + Loans::productRules($db, $product)) === 1);
+        $db->prepare("UPDATE loans SET guarantors_required = 3, status = 'pending_guarantors' WHERE id = ?")->execute([$gl]);
+        $s = Loans::guaranteeShortfall($db, $loanRow());
+        check('The office asks for 3 guarantors: with 2 agreed, 1 more person is needed and no more money', $s !== null && $s['guarantors'] === 1 && $s['amount'] === 0, json_encode($s));
+        $g5 = $ask($member('Guarantor Five', '925'), 10_000_000);
+        $answer($g5, 'accepted', 10_000_000);
+        check('...once the third agrees, the loan goes back to the office by itself', $loanRow()['status'] === 'pending_approval');
 
         echo "\nDeleting (the super admin's undo)\n";
         $erase = function (callable $do) use ($db): ?string {

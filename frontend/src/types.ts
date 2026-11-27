@@ -194,6 +194,9 @@ export interface Loan {
   created_at: string
   position: LoanPosition | null
   guarantee_shortfall: { guarantors: number; amount: string; unasked: string } | null
+  guarantors_required: number | null
+  guarantors_note: string | null
+  usual_guarantors: number
   // Only on the full loan
   guarantors?: LoanGuarantor[]
   /** Collateral left with the SACCO (borrower and office only) */

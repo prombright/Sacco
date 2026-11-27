@@ -26,6 +26,7 @@ final class Activity
             'loan.applied' => "applied for a loan of {$amount('amount')}",
             'loan.approved' => 'approved a loan',
             'loan.rejected' => 'rejected a loan',
+            'loan.more_guarantors' => 'asked a borrower for more guarantors',
             'loan.cancelled' => 'cancelled a loan application',
             'loan.disbursed' => 'paid out a loan',
             'loan.security_added' => 'recorded a loan security',

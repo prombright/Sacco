@@ -127,6 +127,7 @@ $router->get('/api/loans', [LoanController::class, 'index'], $admins);
 $router->get('/api/loan-forms', [LoanController::class, 'forms'], $admins);
 $router->post('/api/loans/{id}/approve', [LoanController::class, 'approve'], $admins);
 $router->post('/api/loans/{id}/reject', [LoanController::class, 'reject'], $admins);
+$router->post('/api/loans/{id}/more-guarantors', [LoanController::class, 'moreGuarantors'], $admins);
 $router->post('/api/loans/{id}/disburse', [LoanController::class, 'disburse'], $edit('loans'));
 $router->post('/api/loans/{id}/securities', [LoanSecurityController::class, 'store'], $edit('loans'));
 $router->get('/api/loans/{id}/guarantee-form', [LoanController::class, 'guaranteeForm'], $admins);

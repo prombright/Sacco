@@ -46,8 +46,10 @@ load()
 
 // --- Actions: each opens a small form in a dialog --------------------------------------
 
-type Dialog = 'reject' | 'disburse' | 'payment' | 'reverse' | 'deletePayment' | 'deleteLoan' | 'guarantor' | 'settle' | 'waive' | 'approve' | null | 'replace' | 'security' | 'paper' | 'months'
+type Dialog = 'reject' | 'disburse' | 'payment' | 'reverse' | 'deletePayment' | 'deleteLoan' | 'guarantor' | 'settle' | 'waive' | 'approve' | null | 'replace' | 'security' | 'paper' | 'months' | 'more'
 const dialog = ref<Dialog>(null)
+// Guarantors who have agreed (one is enough to apply when they cover the loan; the office may ask for more)
+const agreedGuarantors = computed(() => (loan.value?.guarantors ?? []).filter((g) => g.status === 'accepted').length)
 // The tick and cross list of whether the borrower qualifies: folded away until it is opened
 const showChecks = ref(false)
 const form = reactive({ note: '', date: today, reference: '', amount: '', reason: '', message: '', money_account_id: '' })
@@ -64,6 +66,8 @@ function open(d: Dialog, payment?: LoanPayment) {
   reversing.value = payment ?? null
   formError.value = ''
   if (d === 'payment' && loan.value?.position) form.amount = loan.value.position.next_due_amount
+  // Need more guarantors: suggest the loan type's usual number, and always more than have agreed
+  if (d === 'more' && loan.value) form.amount = String(Math.max(loan.value.usual_guarantors, agreedGuarantors.value + 1))
   if (d === 'approve' && loan.value) {
     const fee = loan.value.fee_from_savings ? 0 : Number(loan.value.processing_fee || 0)
     form.message = `Your loan ${loan.value.loan_no} of ${formatMoney(loan.value.amount)} has been approved. `
@@ -74,6 +78,7 @@ function open(d: Dialog, payment?: LoanPayment) {
 
 /** What the short note says after each action */
 const DONE: Record<string, string> = {
+  more: 'Sent back to the borrower to ask more guarantors; they have been told',
   approve: 'Loan approved; the member has been told',
   disburse: 'Payout recorded; the repayment schedule has started',
   payment: 'Repayment recorded',
@@ -479,6 +484,7 @@ async function loanForm() {
             <button v-can="'loans'" v-if="loan.status === 'active'" type="button" class="btn-primary" @click="open('payment')">Record a repayment</button>
             <button v-can="'loans'" v-if="loan.status === 'active' && loan.settlement" type="button" class="btn-secondary" @click="open('settle')">Pay off early</button>
             <button v-can="'loans'" v-if="['pending_guarantors', 'pending_approval', 'approved', 'active'].includes(loan.status)" type="button" class="btn-secondary" @click="openMonths">Change duration</button>
+            <button v-if="['pending_guarantors', 'pending_approval'].includes(loan.status) && loan.decision?.can && (loan.guarantors?.length || loan.guarantee_shortfall)" type="button" class="btn-secondary" @click="open('more')">Need more guarantors</button>
             <button v-if="['pending_guarantors', 'pending_approval', 'approved'].includes(loan.status) && loan.decision?.can" type="button" class="btn-secondary" @click="open('reject')">Reject</button>
           </template>
           <template v-if="isOwner">
@@ -535,6 +541,15 @@ async function loanForm() {
             <button v-can="'loans'" v-if="loan.status === 'pending_guarantors'" type="button" class="btn-secondary" @click="openPaper()">Record a signed form</button>
           </div>
         </div>
+        <!-- The office asked for more guarantors: how many, what they said, and asking -->
+        <div v-if="loan.status === 'pending_guarantors' && loan.guarantee_shortfall && loan.guarantee_shortfall.guarantors > 0 && Number(loan.guarantee_shortfall.amount) === 0" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-navy-200 bg-navy-50 p-4 text-sm">
+          <div class="text-navy-900">
+            <p class="font-semibold">The office asks for {{ loan.guarantors_required }} guarantors in all: {{ loan.guarantee_shortfall.guarantors }} more to go.</p>
+            <p v-if="loan.guarantors_note" class="mt-0.5">"{{ loan.guarantors_note }}"</p>
+            <p class="mt-0.5 text-gray-600">{{ isOwner ? 'Ask more members; once they agree, the loan goes back to the office by itself.' : 'The borrower is asking more members; it comes back here once they agree.' }}</p>
+          </div>
+          <button v-if="isOwner" type="button" class="btn-primary" @click="open('guarantor')">Ask another guarantor</button>
+        </div>
         <!-- A guarantor agreed to less (or declined): what is left, and asking someone for it -->
         <div v-if="loan.guarantee_shortfall && Number(loan.guarantee_shortfall.unasked) > 0" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
           <p class="text-amber-900">
@@ -543,7 +558,7 @@ async function loanForm() {
           </p>
           <button v-if="isOwner && loan.status === 'pending_guarantors'" type="button" class="btn-primary" @click="open('guarantor')">Ask another guarantor</button>
         </div>
-        <p v-else-if="loan.guarantee_shortfall" class="mt-1 text-sm text-gray-600">
+        <p v-else-if="loan.guarantee_shortfall && Number(loan.guarantee_shortfall.amount) > 0" class="mt-1 text-sm text-gray-600">
           Waiting for the guarantors asked to answer: {{ formatMoney(loan.guarantee_shortfall.amount) }} still to be guaranteed.
         </p>
         <ul class="card mt-3 divide-y divide-gray-100">
@@ -770,6 +785,28 @@ async function loanForm() {
     </template>
 
     <!-- Dialogs -->
+    <Modal v-if="dialog === 'more' && loan" title="Need more guarantors" @close="dialog = null">
+      <form class="space-y-4" @submit.prevent="act(`/loans/${loan.id}/more-guarantors`, { count: Number(form.amount), note: form.note })">
+        <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>
+        <p class="text-sm text-gray-700">
+          {{ agreedGuarantors }} {{ agreedGuarantors === 1 ? 'guarantor has' : 'guarantors have' }} agreed<template v-if="loan.product_name">; a {{ loan.product_name }} usually has {{ loan.usual_guarantors }}</template>.
+          The application goes back to {{ loan.borrower_name }}, who asks more members on it. Once that many have agreed, it comes back here by itself.
+        </p>
+        <div>
+          <label for="more-count" class="label">Guarantors wanted in all</label>
+          <input id="more-count" v-model="form.amount" type="number" class="input w-32" :min="agreedGuarantors + 1" max="10" required />
+        </div>
+        <div>
+          <label for="more-note" class="label">Note to the borrower <span class="font-normal text-gray-500">(optional)</span></label>
+          <input id="more-note" v-model="form.note" class="input" maxlength="255" placeholder="e.g. the loan is large; we need guarantors from more than one department" />
+        </div>
+        <div class="sheet-actions flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="btn-secondary" @click="dialog = null">Cancel</button>
+          <button type="submit" class="btn-primary" :disabled="busy || Number(form.amount) <= agreedGuarantors">Send back for more guarantors</button>
+        </div>
+      </form>
+    </Modal>
+
     <Modal v-if="dialog === 'reject' && loan" title="Reject this loan" @close="dialog = null">
       <form class="space-y-4" @submit.prevent="act(`/loans/${loan.id}/reject`, { note: form.note })">
         <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>

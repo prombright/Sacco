@@ -48,7 +48,8 @@ const limit = computed(() => Number(quote.value?.eligibility.limit ?? 0))
 const selfCover = computed(() => Math.min(amountNumber.value, Number(quote.value?.eligibility.self_cover ?? 0)))
 const coverNeeded = computed(() => Math.floor((Math.max(0, amountNumber.value - selfCover.value) * (quote.value?.rules.guarantee_cover_percent ?? 100)) / 100))
 const covered = computed(() => guarantors.value.reduce((sum, g) => sum + toNumber(g.amount), 0))
-const minGuarantors = computed(() => (coverNeeded.value > 0 ? Math.max(1, quote.value?.rules.min_guarantors ?? 1) : 0))
+// One guarantor is enough when they cover the part above your savings; the office may ask for more later
+const minGuarantors = computed(() => (coverNeeded.value > 0 ? 1 : 0))
 
 const problems = computed(() => {
   const list: string[] = []

@@ -379,6 +379,43 @@ final class LoanController
         Response::ok(['loan' => $this->detail((int) $loan['id'])]);
     }
 
+    /**
+     * POST /api/loans/{id}/more-guarantors { count, note } (admin) - one guarantor was enough to apply;
+     * the office wants more. The loan goes back to the borrower, who asks more members on it; once
+     * that many have agreed (and the loan is still covered) it comes back for approval by itself.
+     */
+    public function moreGuarantors(Request $request): never
+    {
+        $loan = $this->findForAdmin((int) $request->param('id'));
+        if (!in_array($loan['status'], ['pending_guarantors', 'pending_approval'], true)) {
+            Response::error('Only an application waiting for guarantors or approval can be sent back for more guarantors.', 422);
+        }
+        if ($why = Loans::cannotDecide(Database::tenant(), $loan, Auth::user())) {
+            Response::error($why, 403);
+        }
+        $db = Database::tenant();
+        $rules = Loans::productRules($db, $loan['product_id'] ? (int) $loan['product_id'] : null);
+        if (Loans::coverNeeded(Money::fromDecimal($loan['amount']), Money::fromDecimal((string) $loan['self_cover']), $rules) === 0) {
+            Response::error('This loan is within the savings of the borrower, so it needs no guarantors.', 422);
+        }
+        $have = $db->prepare("SELECT COUNT(*) FROM loan_guarantors WHERE loan_id = ? AND status = 'accepted'");
+        $have->execute([$loan['id']]);
+        $have = (int) $have->fetchColumn();
+        $count = (int) $request->input('count');
+        if ($count <= $have || $count > 10) {
+            Response::error("Ask for more than the $have who have agreed (at most 10).", 422, ['count' => 'Too few']);
+        }
+        $note = mb_substr($request->string('note'), 0, 255);
+        $db->prepare("UPDATE loans SET guarantors_required = ?, guarantors_note = ?, status = 'pending_guarantors' WHERE id = ?")
+            ->execute([$count, $note !== '' ? $note : null, $loan['id']]);
+        Audit::log('loan.more_guarantors', 'loan', (int) $loan['id'], ['count' => $count, 'had' => $have, 'note' => $note]);
+        $more = $count - $have;
+        Notify::member((int) $loan['user_id'], 'guarantors_more', 'The office asks for more guarantors',
+            "For your loan {$loan['loan_no']} the SACCO office asks for $count guarantors in all: please ask $more more " . ($more === 1 ? 'member' : 'members')
+            . ' on your loan, then it goes back to the office by itself once they agree.' . ($note !== '' ? " The office says: $note" : ''), '/loans/' . $loan['id']);
+        Response::ok(['loan' => $this->detail((int) $loan['id'])]);
+    }
+
     /** POST /api/loans/{id}/disburse { disbursed_on, reference } (admin) - the cheque was issued; the schedule starts */
     public function disburse(Request $request): never
     {
@@ -1193,9 +1230,11 @@ final class LoanController
         if ($loan['status'] === 'pending_approval') {
             $text .= ' Your loan is now fully guaranteed, so it goes to the SACCO office for approval.';
         } elseif ($loan['status'] === 'pending_guarantors' && ($short = Loans::guaranteeShortfall(Database::tenant(), $loan))) {
-            $text .= $short['unasked'] > 0
-                ? ' ' . Notify::cents($short['unasked']) . ' still needs a guarantor: open your loan and ask another member for it.'
-                : ' ' . Notify::cents($short['amount']) . ' is still to be guaranteed by the others you asked.';
+            $text .= $short['amount'] === 0
+                ? " The office asked for {$short['guarantors']} more guarantor" . ($short['guarantors'] === 1 ? '' : 's') . ': open your loan and ask them.'
+                : ($short['unasked'] > 0
+                    ? ' ' . Notify::cents($short['unasked']) . ' still needs a guarantor: open your loan and ask another member for it.'
+                    : ' ' . Notify::cents($short['amount']) . ' is still to be guaranteed by the others you asked.');
         }
         Notify::member((int) $loan['user_id'], 'guarantor_answer', 'A guarantor answered', $text, '/loans/' . $loanId);
     }
@@ -1235,7 +1274,7 @@ final class LoanController
             'label' => 'Guarantors cover the loan',
             'level' => $short === null ? 'pass' : 'fail',
             'detail' => $short === null
-                ? 'Enough guarantors have agreed, for enough of the loan.'
+                ? 'Enough guarantors have agreed, for enough of the loan.' . ($rules['min_guarantors'] > 1 && !$loan['guarantors_required'] ? " (The {$rules['product_name']} usually has {$rules['min_guarantors']}; use Need more guarantors to ask for more.)" : '')
                 : 'Still needs ' . ($short['guarantors'] ? $short['guarantors'] . ' more guarantor(s)' : '') . ($short['guarantors'] && $short['amount'] ? ' and ' : '') . ($short['amount'] ? number_format($short['amount'] / 100) . ' more in guarantees' : '') . '.',
         ];
 
@@ -1494,7 +1533,7 @@ final class LoanController
     {
         $db = Database::tenant();
         $stmt = $db->prepare(
-            'SELECT l.*, u.full_name AS borrower_name, u.account_no AS borrower_account_no, p.name AS product_name
+            'SELECT l.*, u.full_name AS borrower_name, u.account_no AS borrower_account_no, p.name AS product_name, p.min_guarantors AS usual_guarantors
              FROM loans l JOIN users u ON u.id = l.user_id LEFT JOIN loan_products p ON p.id = l.product_id WHERE l.id = ?'
         );
         $stmt->execute([$id]);
@@ -1527,6 +1566,10 @@ final class LoanController
             'closed_on' => $l['closed_on'],
             'created_at' => $l['created_at'],
             'position' => $position ? array_map(fn ($v) => is_int($v) ? Money::toDecimal($v) : $v, $position) : null,
+            // One guarantor is enough to apply; the office may ask for more (the type's usual number is the suggestion)
+            'guarantors_required' => $l['guarantors_required'] !== null ? (int) $l['guarantors_required'] : null,
+            'guarantors_note' => $l['guarantors_note'],
+            'usual_guarantors' => (int) ($l['usual_guarantors'] ?? \Sacco\Support\Settings::get('loan_min_guarantors', '2')),
             'guarantee_shortfall' => $shortfall ? ['guarantors' => $shortfall['guarantors'], 'amount' => Money::toDecimal($shortfall['amount']), 'unasked' => Money::toDecimal($shortfall['unasked'])] : null,
             'borrower_credit' => Credit::standing($db, (int) $l['user_id']),
         ];

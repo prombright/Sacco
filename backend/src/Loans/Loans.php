@@ -312,10 +312,14 @@ final class Loans
         return intdiv(max(0, $amount - $selfCover) * (int) $rules['guarantee_cover_percent'], 100);
     }
 
-    /** How many guarantors at least: none when savings cover the loan, otherwise one (or the type's minimum) */
-    public static function guarantorsNeeded(int $coverNeeded, array $rules): int
+    /**
+     * How many guarantors at least: none when savings cover the loan, otherwise one is enough when
+     * they cover it. The loan type's number is only what the office usually asks for: on a loan the
+     * office can ask for more ("Need more guarantors"), and then that number counts.
+     */
+    public static function guarantorsNeeded(int $coverNeeded, array $rules, ?int $asked = null): int
     {
-        return $coverNeeded > 0 ? max(1, (int) $rules['min_guarantors']) : 0;
+        return $coverNeeded > 0 ? max(1, (int) $asked) : 0;
     }
 
     /**
@@ -421,7 +425,7 @@ final class Loans
         $stmt->execute([$loan['id']]);
         $accepted = $stmt->fetch();
         $needed = self::coverNeeded(Money::fromDecimal($loan['amount']), Money::fromDecimal((string) ($loan['self_cover'] ?? '0')), $rules);
-        $missingPeople = max(0, self::guarantorsNeeded($needed, $rules) - (int) $accepted['n']);
+        $missingPeople = max(0, self::guarantorsNeeded($needed, $rules, isset($loan['guarantors_required']) ? (int) $loan['guarantors_required'] : null) - (int) $accepted['n']);
         $missingCover = max(0, $needed - Money::fromDecimal($accepted['total']));
         if ($missingPeople === 0 && $missingCover === 0) {
             return null;

@@ -146,7 +146,7 @@ savings after taking off what you owe. Your dashboard shows the figure under **B
    savings:
    - if the loan is **within your savings**, there is no guarantor step at all;
    - otherwise choose a colleague. **One guarantor is enough** if they can cover the whole part
-     needed.
+     needed, even when the loan type usually has more; the office may ask for more later.
    - A colleague who has **already guaranteed all their savings** shows greyed out with that note
      and can't be chosen, so no request goes to them.
 5. Send the application.
@@ -157,6 +157,9 @@ savings after taking off what you owe. Your dashboard shows the figure under **B
   than you asked for. If they do, or if they decline, your loan page shows **how much still needs
   a guarantor**: tap **Ask another guarantor** and choose someone else.
 - Once the loan is fully guaranteed it goes to the office to be checked and approved.
+- If the office wants **more guarantors**, the application comes back to you with a message
+  saying how many in all (and maybe a note). Tap **Ask another guarantor** for each; once they
+  agree, the loan goes back to the office by itself.
 - When the money is paid out you get a message with your **monthly payment**, the **first and last
   due dates** and the **total to repay**. Your loan page then offers your **loan form**: a letter
   from the SACCO with every term and every payment date. Download or print it.
@@ -535,7 +538,9 @@ member or all at once, **in cash** or **into savings**.
 
 1. **Loan applications**: open an application to see the member, their savings, credit record,
    guarantors and the payment plan. **Approve** or **Reject** (with a reason). The processing fee
-   is taken from savings on approval.
+   is taken from savings on approval. One guarantor who covers the loan is enough to apply; to
+   ask for more, tap **Need more guarantors**, say how many in all (the loan type's usual number is
+   suggested) and add a note. The member is told, adds them, and the loan comes back by itself.
 2. **Loan disbursement**: approved loans waiting to be paid. Print the approval letter if needed,
    then **Record the payout** (the cheque). The repayment plan starts and the member is sent their
    payment terms and **loan form**.

@@ -76,7 +76,7 @@ const fields: { key: keyof typeof form; label: string; suffix: string }[] = [
   { key: 'interest_rate_monthly', label: 'Interest', suffix: '% a month' },
   { key: 'max_months', label: 'Longest term', suffix: 'months' },
   { key: 'savings_multiplier', label: 'Loan limit', suffix: '× savings' },
-    { key: 'min_guarantors', label: 'Guarantors needed', suffix: 'people' },
+    { key: 'min_guarantors', label: 'Usual guarantors (the office can ask for these)', suffix: 'people' },
   { key: 'guarantee_cover_percent', label: 'Guarantees must cover', suffix: '% of the loan' },
 ]
 </script>
