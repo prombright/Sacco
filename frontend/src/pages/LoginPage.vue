@@ -118,11 +118,11 @@ async function submit(e: Event) {
       </div>
 
       <!-- Phones: the photo as a band at the top -->
-      <!-- Short on phones, so the form is in view without scrolling -->
-      <div class="relative h-36 overflow-hidden bg-navy-950 sm:h-60 lg:hidden">
-        <img v-if="photo" :src="photo" alt="" class="absolute inset-0 h-full w-full object-cover object-[50%_35%]" />
-        <div class="absolute inset-0 bg-gradient-to-t from-navy-950/90 via-navy-950/30 to-transparent" aria-hidden="true" />
-        <div class="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 sm:p-5">
+      <!-- About a third of the screen, so the people in it show; the form card rides up over its bottom edge -->
+      <div class="relative h-[clamp(13rem,36svh,21rem)] overflow-hidden bg-navy-950 sm:h-[clamp(20rem,42svh,30rem)] lg:hidden">
+        <img v-if="photo" :src="photo" alt="" class="absolute inset-0 h-full w-full object-cover object-[50%_40%]" />
+        <div class="absolute inset-0 bg-gradient-to-t from-navy-950/95 from-[8%] via-navy-950/25 via-[45%] to-transparent" aria-hidden="true" />
+        <div class="absolute inset-x-0 bottom-0 flex items-end gap-3 px-5 pb-12 sm:px-8 sm:pb-14">
           <SaccoMark :sacco="auth.sacco" />
           <div class="text-white">
             <p class="font-bold leading-tight">{{ auth.sacco?.name }}</p>
@@ -131,7 +131,7 @@ async function submit(e: Event) {
         </div>
       </div>
 
-      <div class="flex flex-1 items-start justify-center px-4 pb-10 pt-6 sm:pt-12 lg:items-center lg:pt-16">
+      <div class="relative z-[1] -mt-8 flex flex-1 items-start justify-center px-4 pb-8 sm:-mt-10 lg:mt-0 lg:items-center lg:pb-10 lg:pt-16">
         <div class="login-card w-full max-w-md overflow-hidden rounded-2xl border bg-surface shadow-card">
           <div class="login-cream border-b px-6 py-5 sm:px-8">
             <h1 class="text-2xl font-bold sm:text-3xl">{{ t('Welcome back') }}</h1>
