@@ -50,6 +50,19 @@ final class NotificationController
         Response::ok(['notifications' => $rows, 'unread' => (int) $unread->fetchColumn(), 'more' => count($rows) === $limit]);
     }
 
+    /**
+     * GET /api/me/notifications/latest - just the newest message's id and how many are unread: the
+     * app asks this every few seconds and loads the messages only when something changed
+     */
+    public function latest(Request $request): never
+    {
+        $only = Auth::user()['role'] === 'member' ? " AND kind <> 'accountability'" : '';
+        $stmt = Database::tenant()->prepare('SELECT COALESCE(MAX(id), 0) AS newest, COALESCE(SUM(read_at IS NULL), 0) AS unread FROM notifications WHERE user_id = ?' . $only);
+        $stmt->execute([Auth::id()]);
+        $r = $stmt->fetch();
+        Response::ok(['newest' => (int) $r['newest'], 'unread' => (int) $r['unread']]);
+    }
+
     /** POST /api/me/notifications/read { ids? } - marks the given ones, or all, as read */
     public function read(Request $request): never
     {

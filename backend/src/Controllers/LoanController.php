@@ -185,7 +185,7 @@ final class LoanController
                 . ' You will get a message at each step.', '/loans/' . $loanId);
         foreach ($guarantors as $g) {
             Notify::member($g['user_id'], 'guarantee_request', "$borrower asks you to guarantee a loan",
-                "$borrower has applied for a loan of " . Notify::money(Money::toDecimal($amount)) . " and asks you to guarantee " . Notify::money(Money::toDecimal($g['amount'])) . '. Open Loans to agree or decline.', '/loans');
+                "$borrower has applied for a loan of " . Notify::money(Money::toDecimal($amount)) . " and asks you to guarantee " . Notify::money(Money::toDecimal($g['amount'])) . '. Open it to agree or decline.', '/loans#guarantee-requests');
         }
 
         Response::ok(['loan' => $this->detail($loanId)], 201);
@@ -281,7 +281,7 @@ final class LoanController
         }
         Audit::log('loan.guarantor_added', 'loan', (int) $loan['id'], ['guarantor' => $g['user_id'], 'amount' => Money::toDecimal($g['amount'])]);
         Notify::member($g['user_id'], 'guarantee_request', Auth::user()['full_name'] . ' asks you to guarantee a loan',
-            Auth::user()['full_name'] . ' asks you to guarantee ' . Notify::money(Money::toDecimal($g['amount'])) . ' of a ' . Notify::money($loan['amount']) . ' loan. Open Loans to agree or decline.', '/loans');
+            Auth::user()['full_name'] . ' asks you to guarantee ' . Notify::money(Money::toDecimal($g['amount'])) . ' of a ' . Notify::money($loan['amount']) . ' loan. Open it to agree or decline.', '/loans#guarantee-requests');
 
         Response::ok(['loan' => $this->detail((int) $loan['id'])]);
     }
@@ -1020,7 +1020,7 @@ final class LoanController
         Audit::log('loan.guarantor_replacing', 'loan', (int) $loan['id'], ['guarantor' => $newId, 'replaces' => (int) $old['guarantor_id'], 'amount' => Money::toDecimal($amount)]);
         $borrower = $isOwner ? $user['full_name'] : $this->borrowerName((int) $loan['user_id']);
         Notify::member($newId, 'guarantee_request', "$borrower asks you to guarantee a loan",
-            "$borrower asks you to take over {$old['full_name']}'s guarantee of " . Notify::cents($amount) . " on loan {$loan['loan_no']}. Open Loans to agree or decline.", '/loans');
+            "$borrower asks you to take over {$old['full_name']}'s guarantee of " . Notify::cents($amount) . " on loan {$loan['loan_no']}. Open it to agree or decline.", '/loans#guarantee-requests');
         Response::ok(['loan' => $this->detail((int) $loan['id'])], 201);
     }
 

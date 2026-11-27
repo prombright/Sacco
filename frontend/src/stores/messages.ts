@@ -16,7 +16,7 @@ export interface Message {
 
 /**
  * The member's messages from the SACCO, shared by the bell, the Messages page and the
- * text-message banner: checked every 30 seconds, and a new one pops up like an SMS on a phone.
+ * text-message banner: checked every 10 seconds, and a new one pops up like an SMS on a phone.
  */
 export const useMessages = defineStore('messages', () => {
   const items = ref<Message[]>([])
@@ -48,15 +48,44 @@ export const useMessages = defineStore('messages', () => {
     }
   }
 
+  /**
+   * Near real time: every 10 seconds while the app is on screen, a tiny "anything new?" check
+   * (the newest message and the unread count); the messages load only when that changed, and in
+   * full once a minute anyway (that also sends the day's reminders and queued emails). Coming back
+   * to the app checks at once; a hidden tab doesn't check at all.
+   */
+  let newest = 0
+  let ticks = 0
+  async function check() {
+    if (document.hidden) return
+    ticks++
+    try {
+      const r = await api.get<{ newest: number; unread: number }>('/me/notifications/latest')
+      if (r.newest !== newest || r.unread !== unread.value || ticks % 6 === 0) {
+        newest = r.newest
+        await load()
+      }
+    } catch {
+      // Messages are extra; pages work without them
+    }
+  }
+  const onShow = () => { if (!document.hidden) check() }
+
   function start() {
     if (timer) return
-    load()
-    timer = setInterval(load, 30_000)
+    load().then(() => (newest = items.value[0]?.id ?? 0))
+    timer = setInterval(check, 10_000)
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('focus', onShow)
   }
 
   function stop() {
     clearInterval(timer)
     timer = undefined
+    document.removeEventListener('visibilitychange', onShow)
+    window.removeEventListener('focus', onShow)
+    newest = 0
+    ticks = 0
     seen = 0
     items.value = []
     unread.value = 0

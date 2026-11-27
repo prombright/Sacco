@@ -241,6 +241,7 @@ $router->delete('/api/notices/{id}', [NoticeController::class, 'end'], $edit('no
 
 // Messages to members (the bell)
 $router->get('/api/me/notifications', [NotificationController::class, 'index']);
+$router->get('/api/me/notifications/latest', [NotificationController::class, 'latest']);
 $router->post('/api/me/notifications/read', [NotificationController::class, 'read']);
 $router->post('/api/me/welcomed', [AuthController::class, 'welcomed']);
 // Members write to the office; the office answers

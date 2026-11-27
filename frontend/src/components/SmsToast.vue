@@ -47,7 +47,10 @@ async function open(m: Message) {
           class="flex w-full max-w-md cursor-pointer items-start gap-3 rounded-2xl border border-line bg-surface/95 p-3.5 shadow-lift backdrop-blur"
           @mouseenter="pause"
           @mouseleave="schedule"
+          role="link"
+          tabindex="0"
           @click="open(messages.banner!)"
+          @keydown.enter="open(messages.banner!)"
         >
           <SaccoMark :sacco="auth.sacco" size="sm" class="shrink-0" />
           <div class="min-w-0 flex-1">

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { ask } from '@/confirm'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useMessages } from '@/stores/messages'
 import { api, ApiError } from '@/api'
 import type { LoanStatus } from '@/types'
 import { formatDate, formatMoney } from '@/money'
@@ -70,11 +72,29 @@ async function answer(g: Guarantee, action: 'accept' | 'decline') {
   }
 }
 
-onMounted(load)
+// Opened from a message (/loans#guarantee-requests): scroll to the requests and light them up for a moment
+const route = useRoute()
+const root = ref<HTMLElement | null>(null)
+const flash = ref(false)
+async function show() {
+  if (route.hash !== '#guarantee-requests') return
+  await nextTick()
+  root.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  flash.value = true
+  setTimeout(() => (flash.value = false), 2500)
+}
+onMounted(async () => {
+  await load()
+  await show()
+})
+watch(() => route.fullPath, async () => { await load(); await show() })
+// A new request arriving while this page is open shows here at once
+const messages = useMessages()
+watch(() => messages.items.find((m) => m.kind === 'guarantee_request')?.id, (id, before) => { if (id && before !== undefined && id !== before) load() })
 </script>
 
 <template>
-  <div v-if="pending.length || standing.length || released.length">
+  <div v-if="pending.length || standing.length || released.length" id="guarantee-requests" ref="root" class="scroll-mt-20 rounded-2xl transition-shadow duration-500" :class="flash ? 'ring-4 ring-saffron-300' : ''">
     <section v-if="pending.length" class="card border-amber-200 bg-amber-50/40 p-5">
       <h2 class="font-semibold">Asked to guarantee</h2>
       <p class="mt-1 text-sm text-gray-600">
