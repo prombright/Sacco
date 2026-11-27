@@ -100,7 +100,8 @@ function ago(at: string) {
     </button>
 
     <div v-if="open" class="fixed inset-0 z-30" @click="open = false" />
-    <div v-if="open" class="card absolute right-0 z-40 mt-2 w-[min(25rem,calc(100vw-2rem))] overflow-hidden shadow-lift" role="dialog" aria-label="Messages">
+    <!-- Phones: the panel spans the screen under the top bar (beside the bell it ran off the left edge) -->
+    <div v-if="open" class="card fixed inset-x-3 top-[4.25rem] z-40 overflow-hidden shadow-lift sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[25rem]" role="dialog" aria-label="Messages">
       <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <p class="font-semibold">Messages</p>
         <div class="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 text-xs font-semibold" role="radiogroup" aria-label="Show">
@@ -108,7 +109,7 @@ function ago(at: string) {
           <button type="button" role="radio" :aria-checked="onlyUnread" class="rounded-md px-2.5 py-1" :class="onlyUnread ? 'bg-surface text-ink shadow-sm' : 'text-gray-600'" @click="onlyUnread = true">Unread<template v-if="unread"> ({{ unread }})</template></button>
         </div>
       </div>
-      <ul class="max-h-[28rem] divide-y divide-line overflow-y-auto">
+      <ul class="max-h-[calc(100dvh-16rem)] divide-y sm:max-h-[28rem] divide-line overflow-y-auto">
         <li v-for="n in shown" :key="n.id">
           <button type="button" class="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-gray-50" :class="{ 'bg-saffron-50/40': !n.read_at }" @click="go(n)">
             <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" :class="icon(n.kind).style">

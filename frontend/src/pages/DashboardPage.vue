@@ -197,7 +197,8 @@ const actions = computed(() => [
   { label: t('Withdraw savings'), short: t('Withdraw Savings'), to: { name: 'withdrawals' }, icon: ArrowUpTrayIcon },
   { label: t('My statement'), short: t('Statement'), to: { name: 'statement' }, icon: DocumentTextIcon },
   { label: t('Write to the office'), short: t('Message Office'), to: { name: 'office-chat' }, icon: ChatBubbleLeftRightIcon },
-  { label: t('My profile'), short: t('My Profile'), to: { name: 'profile' }, icon: UserCircleIcon },
+  // Not on phones: the profile is a tap away on the picture at the top
+  { label: t('My profile'), short: t('My Profile'), to: { name: 'profile' }, icon: UserCircleIcon, notPhone: true },
 ])
 /** The first login welcome, once */
 const welcome = ref(true)
@@ -223,7 +224,7 @@ const welcome = ref(true)
       </div>
     </section>
     <nav class="quick-actions mt-3 max-sm:relative max-sm:z-[1] max-sm:-mt-16 max-sm:rounded-[1.6rem] max-sm:bg-surface max-sm:p-3 max-sm:shadow-lift" aria-label="Quick actions">
-      <RouterLink v-for="(a, i) in actions" :key="a.label" :to="a.to" class="pill-action" :class="{ 'pill-action-main': i === 0 }">
+      <RouterLink v-for="(a, i) in actions" :key="a.label" :to="a.to" class="pill-action" :class="{ 'pill-action-main': i === 0, 'not-phone': 'notPhone' in a }">
         <component :is="a.icon" aria-hidden="true" /><span><span class="sm:hidden">{{ a.short }}</span><span class="hidden sm:inline">{{ a.label }}</span></span>
       </RouterLink>
     </nav>

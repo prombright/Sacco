@@ -8,7 +8,7 @@ import { downloadGuaranteeForm, downloadLoanForm, downloadLoanLetter, type Guara
 import MoneyAccountSelect from '@/components/MoneyAccountSelect.vue'
 import { ask } from '@/confirm'
 import { computed, reactive, ref, watch } from 'vue'
-import { CheckCircleIcon, DocumentTextIcon, ExclamationTriangleIcon, ShieldCheckIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, DocumentTextIcon, ExclamationTriangleIcon, ChevronDownIcon, ShieldCheckIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/24/outline'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
 import { useAuth } from '@/stores/auth'
@@ -48,6 +48,8 @@ load()
 
 type Dialog = 'reject' | 'disburse' | 'payment' | 'reverse' | 'deletePayment' | 'deleteLoan' | 'guarantor' | 'settle' | 'waive' | 'approve' | null | 'replace' | 'security' | 'paper' | 'months'
 const dialog = ref<Dialog>(null)
+// The tick and cross list of whether the borrower qualifies: folded away until it is opened
+const showChecks = ref(false)
 const form = reactive({ note: '', date: today, reference: '', amount: '', reason: '', message: '', money_account_id: '' })
 const newGuarantor = ref<(PickedMember & { amount: string }) | null>(null)
 const reversing = ref<LoanPayment | null>(null)
@@ -427,45 +429,6 @@ async function loanForm() {
         <button type="button" class="self-start text-xs font-semibold text-gray-500 hover:text-gray-800" @click="receipt = null">Dismiss</button>
       </div>
 
-      <!-- Does the borrower qualify? (admins, before payout) -->
-      <section v-if="canAdmin && loan.assessment" class="card mt-5 overflow-hidden">
-        <div
-          class="flex items-center gap-3 px-5 py-4"
-          :class="{
-            'bg-emerald-50': loan.assessment.verdict === 'qualifies',
-            'bg-amber-50': loan.assessment.verdict === 'qualifies_with_concerns',
-            'bg-red-50': loan.assessment.verdict === 'does_not_qualify',
-          }"
-        >
-          <ShieldCheckIcon v-if="loan.assessment.verdict === 'qualifies'" class="h-6 w-6 text-emerald-700" aria-hidden="true" />
-          <ExclamationTriangleIcon v-else-if="loan.assessment.verdict === 'qualifies_with_concerns'" class="h-6 w-6 text-amber-700" aria-hidden="true" />
-          <XCircleIcon v-else class="h-6 w-6 text-red-700" aria-hidden="true" />
-          <div>
-            <p class="font-semibold" :class="{ 'text-emerald-800': loan.assessment.verdict === 'qualifies', 'text-amber-800': loan.assessment.verdict === 'qualifies_with_concerns', 'text-red-800': loan.assessment.verdict === 'does_not_qualify' }">
-              {{ loan.assessment.verdict === 'qualifies' ? 'Qualifies' : loan.assessment.verdict === 'qualifies_with_concerns' ? 'Qualifies, but look at the warning' : 'Does not qualify yet' }}
-            </p>
-            <p class="text-xs text-gray-600 phone-hide">Assessment against the SACCO's rules, with today's figures</p>
-          </div>
-        </div>
-        <div v-if="loan.borrower_credit" class="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3 text-sm">
-          <span class="font-medium">Repayment record</span>
-          <CreditBadge :credit="loan.borrower_credit" />
-          <span class="text-gray-600">{{ creditSummary(loan.borrower_credit) }}<template v-if="loan.borrower_credit.marked"> Marked as a slow payer by the office<template v-if="loan.borrower_credit.marked.note"> ({{ loan.borrower_credit.marked.note }})</template>, so they can borrow {{ loan.borrower_credit.limit_percent }}% of the usual limit.</template></span>
-        </div>
-        <ul class="divide-y divide-line">
-          <li v-for="c in loan.assessment.checks" :key="c.label" class="flex gap-3 px-5 py-3 text-sm">
-            <span
-              class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-              :class="{ 'bg-emerald-50 text-emerald-700': c.level === 'pass', 'bg-amber-50 text-amber-700': c.level === 'warn', 'bg-red-50 text-red-700': c.level === 'fail' }"
-              :aria-label="c.level"
-            >{{ c.level === 'pass' ? '✓' : c.level === 'warn' ? '!' : '✕' }}</span>
-            <div>
-              <p class="font-medium">{{ c.label }}</p>
-              <p class="text-gray-600">{{ c.detail }}</p>
-            </div>
-          </li>
-        </ul>
-      </section>
 
       <!-- Where it stands, and what can be done next -->
       <div class="card mt-5 p-5">
@@ -757,6 +720,52 @@ async function loanForm() {
             </div>
           </li>
         </ul>
+      </section>
+
+      <!-- Does the borrower qualify? (admins, before payout) -->
+      <section v-if="canAdmin && loan.assessment" class="card mt-8 overflow-hidden">
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 px-5 py-4 text-left"
+          :aria-expanded="showChecks"
+          @click="showChecks = !showChecks"
+          :class="{
+            'bg-emerald-50': loan.assessment.verdict === 'qualifies',
+            'bg-amber-50': loan.assessment.verdict === 'qualifies_with_concerns',
+            'bg-red-50': loan.assessment.verdict === 'does_not_qualify',
+          }"
+        >
+          <ShieldCheckIcon v-if="loan.assessment.verdict === 'qualifies'" class="h-6 w-6 text-emerald-700" aria-hidden="true" />
+          <ExclamationTriangleIcon v-else-if="loan.assessment.verdict === 'qualifies_with_concerns'" class="h-6 w-6 text-amber-700" aria-hidden="true" />
+          <XCircleIcon v-else class="h-6 w-6 text-red-700" aria-hidden="true" />
+          <div>
+            <p class="font-semibold" :class="{ 'text-emerald-800': loan.assessment.verdict === 'qualifies', 'text-amber-800': loan.assessment.verdict === 'qualifies_with_concerns', 'text-red-800': loan.assessment.verdict === 'does_not_qualify' }">
+              {{ loan.assessment.verdict === 'qualifies' ? 'Qualifies' : loan.assessment.verdict === 'qualifies_with_concerns' ? 'Qualifies, but look at the warning' : 'Does not qualify yet' }}
+            </p>
+            <p class="text-xs text-gray-600"><template v-if="showChecks">Assessment against the SACCO's rules, with today's figures</template><template v-else>Tap to see each check</template></p>
+          </div>
+          <ChevronDownIcon class="ml-auto h-5 w-5 shrink-0 text-gray-500 transition-transform" :class="showChecks ? 'rotate-180' : ''" aria-hidden="true" />
+        </button>
+        <template v-if="showChecks">
+        <div v-if="loan.borrower_credit" class="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3 text-sm">
+          <span class="font-medium">Repayment record</span>
+          <CreditBadge :credit="loan.borrower_credit" />
+          <span class="text-gray-600">{{ creditSummary(loan.borrower_credit) }}<template v-if="loan.borrower_credit.marked"> Marked as a slow payer by the office<template v-if="loan.borrower_credit.marked.note"> ({{ loan.borrower_credit.marked.note }})</template>, so they can borrow {{ loan.borrower_credit.limit_percent }}% of the usual limit.</template></span>
+        </div>
+        <ul class="divide-y divide-line">
+          <li v-for="c in loan.assessment.checks" :key="c.label" class="flex gap-3 px-5 py-3 text-sm">
+            <span
+              class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+              :class="{ 'bg-emerald-50 text-emerald-700': c.level === 'pass', 'bg-amber-50 text-amber-700': c.level === 'warn', 'bg-red-50 text-red-700': c.level === 'fail' }"
+              :aria-label="c.level"
+            >{{ c.level === 'pass' ? '✓' : c.level === 'warn' ? '!' : '✕' }}</span>
+            <div>
+              <p class="font-medium">{{ c.label }}</p>
+              <p class="text-gray-600">{{ c.detail }}</p>
+            </div>
+          </li>
+        </ul>
+        </template>
       </section>
     </template>
 
