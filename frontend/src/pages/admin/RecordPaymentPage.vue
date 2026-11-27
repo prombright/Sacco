@@ -8,7 +8,6 @@ import MoneyAccountSelect from '@/components/MoneyAccountSelect.vue'
 import { api, ApiError } from '@/api'
 import { formatDate, formatMoney } from '@/money'
 import { toast } from '@/toast'
-import { coins } from '@/motion'
 import { useAuth } from '@/stores/auth'
 import type { Balances, PickedMember } from '@/types'
 
@@ -95,7 +94,6 @@ async function save() {
       reset(true)
       return
     }
-    coins()
     done.value = `${formatMoney(String(total.value))} from ${member.value!.full_name} recorded. They have been told.`
     toast(`Payment recorded: ${formatMoney(String(total.value))}`)
     balances.value = res.balances
