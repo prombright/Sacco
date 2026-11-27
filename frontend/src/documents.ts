@@ -681,6 +681,54 @@ export async function downloadSignInSlips(slips: SignInSlip[], url: string, who:
   doc.save(`sign-in-slips-${new Date().toISOString().slice(0, 10)}.pdf`)
 }
 
+/**
+ * The same sign-in details as one list, A4 by name, for the office's file: each row has where
+ * they sign in, their temporary password and a space for them to sign that they received it.
+ */
+export async function downloadLoginList(slips: SignInSlip[], url: string, who: Who) {
+  const doc = await newDoc()
+  const W = doc.internal.pageSize.getWidth()
+  let y = await letterhead(doc, who)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(13)
+  doc.setTextColor(...INK)
+  doc.text("Members' sign-in details", 18, y + 2)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(...MUTED)
+  const site = url.replace(/^https?:\/\//, '')
+  const intro = doc.splitTextToSize(`CONFIDENTIAL. ${slips.length} member${slips.length === 1 ? '' : 's'}. Each signs in at ${site} with the details below and chooses their own password the first time. A temporary password stops working once a newer list or slip is made for that member.`, W - 36)
+  doc.text(intro, 18, y + 8)
+  y += 10 + intro.length * 4
+
+  const sorted = [...slips].sort((a, b) => a.full_name.localeCompare(b.full_name, undefined, { numeric: true, sensitivity: 'base' }))
+  const { default: autoTable } = await import('jspdf-autotable')
+  const brand = brandRgb(who)
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 18, right: 18, top: 16, bottom: 20 },
+    head: [['#', 'Member', 'Account', 'Sign in with', 'Temporary password', 'Received (sign)']],
+    body: sorted.map((s, i) => [String(i + 1), s.full_name + (s.department ? `\n${s.department}` : ''), s.account_no ?? '', s.login ?? '-', s.temporary_password, '']),
+    theme: 'grid',
+    styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.8, textColor: INK, lineColor: [220, 216, 208], lineWidth: 0.15, valign: 'middle' },
+    headStyles: { fillColor: brand, textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 8, halign: 'right', textColor: MUTED },
+      2: { cellWidth: 17 },
+      3: { cellWidth: 26 },
+      4: { cellWidth: 36, font: 'courier', fontStyle: 'bold', fontSize: 10, textColor: brand },
+      5: { cellWidth: 30 },
+    },
+    rowPageBreak: 'avoid',
+  })
+  const pages = doc.getNumberOfPages()
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p)
+    drawFooter(doc, who, "Confidential: members' sign-in details. Keep it locked away.", 18, `Page ${p} of ${pages}`)
+  }
+  doc.save(`member-sign-in-list-${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
 // --- The share certificate --------------------------------------------------------------------
 
 /** A certificate of the member's shares, on a landscape page with a border */

@@ -6,7 +6,7 @@ import { ask } from '@/confirm'
 import { toast } from '@/toast'
 import { formatDate } from '@/money'
 import { useAuth } from '@/stores/auth'
-import { downloadSignInSlips, type SignInSlip } from '@/documents'
+import { downloadLoginList, downloadSignInSlips, type SignInSlip } from '@/documents'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -26,6 +26,8 @@ const department = ref('')
 const picked = ref<Set<number>>(new Set())
 const error = ref('')
 const busy = ref(false)
+// Slips to cut out and hand over, one list for the office's file, or both (same passwords)
+const printAs = ref<'slips' | 'list' | 'both'>('both')
 
 async function load() {
   error.value = ''
@@ -66,15 +68,17 @@ const percent = computed(() => (total.value ? Math.round((signedIn.value / total
 async function make() {
   const n = picked.value.size
   if (!n) return
-  const ok = await ask(`Make sign-in slips for ${n} member${n === 1 ? '' : 's'}? Each gets a new temporary password, so any slip printed for them before stops working. Hand out these new slips.`)
+  const ok = await ask(`Make sign-in details for ${n} member${n === 1 ? '' : 's'}? Each gets a new temporary password, so any slip printed for them before stops working. Hand out these new slips.`)
   if (!ok) return
   busy.value = true
   error.value = ''
   try {
     const res = await api.post<{ slips: SignInSlip[]; url: string }>('/members/sign-in-slips', { ids: [...picked.value] })
     const url = res.url && !/localhost|127\.0\.0\.1/.test(res.url) ? res.url : window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, '')
-    await downloadSignInSlips(res.slips, url, { sacco: auth.sacco, user: auth.user?.full_name ?? null })
-    toast(`${res.slips.length} slip${res.slips.length === 1 ? '' : 's'} made. Print them and hand them out.`)
+    const who = { sacco: auth.sacco, user: auth.user?.full_name ?? null }
+    if (printAs.value !== 'list') await downloadSignInSlips(res.slips, url, who)
+    if (printAs.value !== 'slips') await downloadLoginList(res.slips, url, who)
+    toast(`Sign-in details made for ${res.slips.length} member${res.slips.length === 1 ? '' : 's'}. Print them and hand them out.`)
     picked.value = new Set()
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : 'The slips couldn\'t be made.'
@@ -87,7 +91,7 @@ async function make() {
 <template>
   <div>
     <PageHeader title="Sign-in slips">
-      Members who have never signed in. Choose them, make their slips, print and cut them out: each slip has where to go, what to sign in with, and a temporary password they replace with their own the first time.
+      Members who have never signed in. Tick them (the box at the top ticks everyone), then print their sign-in details as slips to cut out, as one list for the office's file, or both. Each has where to go, what to sign in with, and a temporary password they replace with their own the first time.
     </PageHeader>
 
     <section v-if="rows" class="card mt-5 p-5">
@@ -113,8 +117,16 @@ async function make() {
           <option v-for="d in departments" :key="d" :value="d">{{ d }}</option>
         </select>
       </div>
-      <button v-can="'members'" type="button" class="btn-primary sm:ml-auto" :disabled="busy || !picked.size" @click="make">
-        <PrinterIcon class="h-4 w-4" aria-hidden="true" />{{ busy ? 'Making them…' : picked.size ? `Make ${picked.size} slip${picked.size === 1 ? '' : 's'}` : 'Make slips' }}
+      <div v-can="'members'" class="w-44 sm:ml-auto">
+        <label for="slip-as" class="label">Print as</label>
+        <select id="slip-as" v-model="printAs" class="input">
+          <option value="both">Slips and a list</option>
+          <option value="slips">Slips to cut out</option>
+          <option value="list">One list (PDF)</option>
+        </select>
+      </div>
+      <button v-can="'members'" type="button" class="btn-primary" :disabled="busy || !picked.size" @click="make">
+        <PrinterIcon class="h-4 w-4" aria-hidden="true" />{{ busy ? 'Making them…' : picked.size ? `Make for ${picked.size} member${picked.size === 1 ? '' : 's'}` : 'Make sign-in details' }}
       </button>
     </div>
 
