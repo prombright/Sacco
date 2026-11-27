@@ -39,11 +39,15 @@ final class Mailer
             throw new \RuntimeException("Not an email address: $to");
         }
         $from = (string) Config::get('MAIL_FROM_ADDRESS', 'no-reply@' . (parse_url(self::appUrl(), PHP_URL_HOST) ?: 'localhost'));
-        $fromName = (string) Config::get('MAIL_FROM_NAME', \Sacco\Tenant::current()['name'] ?? 'SACCO');
+        $fromName = self::displayName((string) Config::get('MAIL_FROM_NAME', \Sacco\Tenant::current()['name'] ?? 'SACCO'));
         $boundary = 'b' . bin2hex(random_bytes(12));
         $headers = [
             'Date: ' . date('r'),
             'From: ' . self::address($from, $fromName),
+            // A no-reply message: replies go back to the same unread address, and auto-replies are held back
+            'Reply-To: ' . self::address($from, $fromName),
+            'Auto-Submitted: auto-generated',
+            'X-Auto-Response-Suppress: All',
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@') ?: '@sacco', 1) . '>',
             'MIME-Version: 1.0',
             "Content-Type: multipart/alternative; boundary=\"$boundary\"",
@@ -83,6 +87,22 @@ final class Mailer
             default:
                 self::smtp($from, $to, implode("\r\n", [...$headers, 'To: ' . self::address($to, $name), "Subject: $encodedSubject"]) . "\r\n\r\n" . $body);
         }
+    }
+
+    /** The SACCO's name as emails show it: a capital to start each word, the rest small (SMACON SACCO -> Smacon Sacco) */
+    public static function displayName(string $name): string
+    {
+        return mb_convert_case(mb_strtolower(trim($name)), MB_CASE_TITLE, 'UTF-8');
+    }
+
+    /** The SACCO's logo as a full web address for emails, or null when it has none */
+    public static function logoUrl(): ?string
+    {
+        $logo = (string) (\Sacco\Tenant::current()['logo_url'] ?? '');
+        if ($logo === '') {
+            return null;
+        }
+        return preg_match('#^https?://#', $logo) ? $logo : self::appUrl() . '/' . ltrim($logo, '/');
     }
 
     /** The app's address for links in emails, e.g. https://sacco.stmark.sc.ug */

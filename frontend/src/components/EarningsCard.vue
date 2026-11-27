@@ -39,7 +39,7 @@ const rate = (v: number) => `${+v.toFixed(2)}%`
 
 <template>
   <section v-if="data" class="card overflow-hidden" aria-labelledby="earnings-title">
-    <div class="border-b border-line bg-gradient-to-r from-saffron-50 to-transparent px-5 py-4">
+    <div class="border-b border-line bg-saffron-50 px-5 py-4">
       <h2 id="earnings-title" class="font-semibold">What your money earns</h2>
     </div>
     <div class="grid gap-px bg-line" :class="Number(data.profit.estimate) > 0 ? 'lg:grid-cols-3' : 'sm:grid-cols-2'">

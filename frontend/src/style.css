@@ -917,3 +917,50 @@ html:has(:is(.login-bg, .welcome-bg)) { --brand: 106 31 245 !important; }
 .app-sidebar .nav-on { background: linear-gradient(135deg, #8a3ffb, #5b19f3) !important; }
 /* the soft violet icon tiles and amounts */
 .icon-gold { background: #efe8fe; color: #6a1ff5; }
+
+/* =============================================================================================
+   Plain cards (asked for 2026-11-27): no gradients, no soft blurred shadows, no glow on hover.
+   One flat colour and a clear blue edge; this comes last so it settles every card in the app.
+   ============================================================================================= */
+html:not(.dark) .app-look :is(.card, .stat-card),
+html:not(.dark) .app-look :is(.card, .stat-card):hover {
+  background: #ffffff !important;
+  border: 1.5px solid #c7d2fe !important;
+  box-shadow: none !important;
+}
+html:not(.dark) .app-look .stat-card-lead,
+html:not(.dark) .app-look .stat-card-lead:hover { background: #eef2ff !important; border-color: #a5b4fc !important; }
+.dark .app-look :is(.card, .stat-card),
+.dark .app-look :is(.card, .stat-card):hover {
+  background: rgb(26 24 50) !important;
+  border: 1.5px solid rgba(129, 140, 248, 0.35) !important;
+  box-shadow: none !important;
+}
+.dark .app-look .stat-card-lead { background: rgb(36 34 78) !important; }
+/* a card that needs attention keeps its red edge on the left */
+.app-look .stat-card.stat-card-alert, .app-look .stat-card.stat-card-alert:hover { border-color: #fecaca !important; box-shadow: inset 4px 0 0 #ef4444 !important; }
+/* menus and the messages panel float over the page, so they keep a small crisp shadow */
+.app-look .card:is(.absolute, .fixed, [role='menu'], [role='dialog'], .modal-panel) { box-shadow: 0 8px 20px -8px rgba(30, 27, 75, 0.35) !important; }
+/* hover: the edge darkens a little instead of a glow */
+@media (hover: hover) and (pointer: fine) {
+  html:not(.dark) .app-look :is(.card, .stat-card):not(.absolute, .fixed, [role='menu'], [role='dialog'], .modal-panel, .stat-card-alert):hover { border-color: #818cf8 !important; }
+}
+/* the money panels (a member's money, a loan's cost, section pages): one plain royal blue, no glows */
+.hero-glass, .dark .hero-glass {
+  background: #3b3fc9 !important;
+  border: 1px solid #2e32b3 !important;
+  /* a fine light line inside the edge, and a solid darker lip along the bottom: an edge, not a fade */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 0 #2a2d9e !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero-glass:hover {
+    transform: translateY(-2px);
+    border-color: #8b8ff5 !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 6px 0 #2a2d9e !important;
+  }
+}
+/* the two money tiles on phones: plain, with a coloured edge */
+.money-tile-green { background: #f0fbf6 !important; border-color: #a7e3c6 !important; }
+.money-tile-blue { background: #eef2ff !important; border-color: #a5b4fc !important; }
+.dark :is(.money-tile-green, .money-tile-blue) { background: rgb(26 24 50) !important; border-color: rgba(129, 140, 248, 0.35) !important; }

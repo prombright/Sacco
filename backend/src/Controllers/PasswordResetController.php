@@ -67,7 +67,7 @@ final class PasswordResetController
                 $link, $user['full_name'], 'Choose a new password'
             );
             try {
-                Mailer::send($user['email'], $user['full_name'], 'Reset your ' . $sacco['name'] . ' password', $html, $text);
+                Mailer::send($user['email'], $user['full_name'], 'Reset your ' . Mailer::displayName($sacco['name']) . ' password', $html, $text);
             } catch (\Throwable $e) {
                 error_log('[sacco] password reset email failed: ' . $e->getMessage());
             }

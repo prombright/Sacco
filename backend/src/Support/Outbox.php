@@ -77,11 +77,15 @@ final class Outbox
     public static function render(string $title, string $body, ?string $link, string $name, string $button = 'Open in the app'): array
     {
         $sacco = Tenant::current() ?? [];
-        $saccoName = $sacco['name'] ?? 'SACCO';
+        $saccoName = Mailer::displayName($sacco['name'] ?? 'SACCO');
+        $logo = Mailer::logoUrl();
         $colour = preg_match('/^#[0-9a-f]{6}$/i', $sacco['brand_color'] ?? '') ? $sacco['brand_color'] : '#2b35af';
         $url = $link ? (preg_match('#^https?://#', $link) ? $link : Mailer::appUrl() . $link) : Mailer::appUrl();
         $first = explode(' ', trim($name))[0] ?: $name;
         $e = fn (string $s) => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $mark = $logo
+            ? '<img src="' . $e($logo) . '" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:10px;background:#ffffff;object-fit:contain">'
+            : '';
         $paragraphs = implode('', array_map(fn ($p) => '<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#33363f">' . nl2br($e($p)) . '</p>', preg_split('/\n{2,}/', trim($body))));
 
         $html = <<<HTML
@@ -90,7 +94,10 @@ final class Outbox
 <body style="margin:0;padding:0;background:#f4f4f6;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f6;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e6e6ea">
-<tr><td style="background:{$colour};padding:18px 24px;color:#ffffff;font-size:17px;font-weight:600">{$e($saccoName)}</td></tr>
+<tr><td style="background:{$colour};padding:14px 24px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="padding-right:12px;vertical-align:middle">{$mark}</td>
+<td style="vertical-align:middle;color:#ffffff;font-size:17px;font-weight:600">{$e($saccoName)}</td>
+</tr></table></td></tr>
 <tr><td style="height:3px;background:#eea90f;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="padding:26px 24px 8px">
 <p style="margin:0 0 6px;font-size:14px;color:#6b6e78">Dear {$e($first)},</p>
@@ -99,12 +106,12 @@ final class Outbox
 <p style="margin:22px 0 8px"><a href="{$e($url)}" style="display:inline-block;background:{$colour};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:9px">{$e($button)}</a></p>
 </td></tr>
 <tr><td style="padding:18px 24px 22px;border-top:1px solid #eeeef1;font-size:12px;line-height:1.5;color:#8a8d96">
-This message is also in your Messages in the {$e($saccoName)} app. You get these emails because your email is on your SACCO account; you can turn them off in My profile.
+This is an automatic message from {$e($saccoName)}. Please do not reply to this email: replies are not read. To reach the office, use Message Office in the app.<br>You can turn these emails off in My profile.
 </td></tr>
 </table></td></tr></table>
 </body></html>
 HTML;
-        $text = "$saccoName\n\nDear $first,\n\n$title\n\n" . trim($body) . "\n\n$button: $url\n\n--\nThis message is also in your Messages in the $saccoName app. You can turn these emails off in My profile.\n";
+        $text = "$saccoName\n\nDear $first,\n\n$title\n\n" . trim($body) . "\n\n$button: $url\n\n--\nThis is an automatic message from $saccoName. Please do not reply to this email: replies are not read. To reach the office, use Message Office in the app.\nYou can turn these emails off in My profile.\n";
         return [$html, $text];
     }
 }
