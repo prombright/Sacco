@@ -66,6 +66,10 @@ export interface Transaction {
   in_error?: boolean
   /** A standalone entry the super admin may correct or delete */
   editable?: boolean
+  /** The super admin may delete it (with whatever it belongs to) */
+  deletable?: boolean
+  /** What else goes with it when it is deleted */
+  delete_note?: string | null
   created_by_name: string | null
   created_at: string
 }

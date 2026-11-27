@@ -135,6 +135,9 @@ $router->delete('/api/loans/{id}/securities/{sid}', [LoanSecurityController::cla
 $router->post('/api/loans/{id}/payments', [LoanController::class, 'recordPayment'], $edit('loans'));
 $router->get('/api/loans/{id}/payment-preview', [LoanController::class, 'previewPayment'], $admins);
 $router->post('/api/loan-payments/{id}/reverse', [LoanController::class, 'reversePayment'], $edit('loans'));
+// The super admin's delete: gone as if never made, everything worked out again, nobody told
+$router->delete('/api/loan-payments/{id}', [LoanController::class, 'destroyPayment'], ['roles' => [Roles::SUPER_ADMIN]]);
+$router->delete('/api/loans/{id}', [LoanController::class, 'destroy'], ['roles' => [Roles::SUPER_ADMIN]]);
 
 // Savings withdrawals (paid by cheque)
 $router->get('/api/me/withdrawals', [WithdrawalController::class, 'mine'], $members);

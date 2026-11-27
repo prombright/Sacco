@@ -76,7 +76,7 @@ function detail(t: Transaction) {
             <span class="inline-flex whitespace-nowrap">
               <button v-if="canFix && t.editable" type="button" class="btn-ghost px-2 py-1" @click="emit('fix', t, 'edit')">Edit</button>
               <button v-if="t.type !== 'reversal' && !t.reversed_by" type="button" class="btn-ghost px-2 py-1" @click="emit('reverse', t)">Reverse</button>
-              <button v-if="canFix && t.editable" type="button" class="btn-ghost px-2 py-1 !text-red-700" @click="emit('fix', t, 'delete')">Delete</button>
+              <button v-if="canFix && (t.deletable ?? t.editable)" type="button" class="btn-ghost px-2 py-1 !text-red-700" @click="emit('fix', t, 'delete')">Delete</button>
             </span>
           </td>
         </tr>
@@ -111,7 +111,7 @@ function detail(t: Transaction) {
         <span v-if="canReverse" class="mt-2 flex flex-wrap gap-2">
           <button v-if="canFix && t.editable" type="button" class="btn-secondary px-3 py-1.5" @click="emit('fix', t, 'edit')">Edit</button>
           <button v-if="t.type !== 'reversal' && !t.reversed_by" type="button" class="btn-secondary px-3 py-1.5" @click="emit('reverse', t)">Reverse</button>
-          <button v-if="canFix && t.editable" type="button" class="btn-secondary px-3 py-1.5 !text-red-700" @click="emit('fix', t, 'delete')">Delete</button>
+          <button v-if="canFix && (t.deletable ?? t.editable)" type="button" class="btn-secondary px-3 py-1.5 !text-red-700" @click="emit('fix', t, 'delete')">Delete</button>
         </span>
       </li>
       </template>

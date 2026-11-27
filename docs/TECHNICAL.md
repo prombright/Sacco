@@ -504,12 +504,28 @@ The two accounts are `savings` and `shares`.
   - Running balances after it are recomputed (`Ledger::rebalance`).
   - The member is told.
   - The audit log keeps the old and new values.
-- **Delete** (super admin, same entry types).
-  - The entry is removed and balances are recomputed.
-  - The member is not told; the audit log keeps it.
-
-Entries linked to something else (a payroll batch, a loan, a transfer) cannot be edited or
-deleted on their own. Those are undone from where they came from.
+- **Delete** (super admin only, any entry, `Support/Erase`). The record goes as if never made,
+  with everything that came from it, then every balance touched is recomputed
+  (`Ledger::rebalance`, which refuses, undoing all, if a balance would go below zero) and every
+  loan touched is worked out again (`Loans::applyPayments`). The member and guarantors are not
+  told; office accounts get the usual accountability note and the audit log keeps the details and
+  the list of what went (`removed`).
+  - A reversal pair goes together.
+  - One side of a transfer takes the whole transfer, both sides and the loan repayment it made.
+  - A paid withdrawal, or its fee charge, takes the whole withdrawal request and its fee.
+  - A fee paid from savings: the fee row is unpaid again. Interest paid into savings: the payout
+    row goes, so the interest is held again. A loan fee: the loan no longer counts it as charged.
+  - `DELETE /api/loan-payments/{id}`: a repayment with its reversal (or its transfer). Deleting a
+    "Paid off early" repayment puts back the waived interest (`interest = original_interest`) and
+    clears `settled_early_on`. The repayment a top-up made on the old loan can't be deleted alone.
+  - `DELETE /api/loans/{id}`: the whole loan, with its schedule, repayments, allocations,
+    reminders, charges, guarantors, securities, follow-ups, notifications linking to it, pending
+    approvals on it and its processing fee. For a paid-out top-up, the old loan's clearing
+    repayment goes and its waived interest is put back, so it opens again as it was. A loan a
+    top-up cleared can't be deleted while the top-up stands.
+  - All deletes need a reason, respect closed years (`Periods::check`), never touch the deleter's
+    own account, and above `approval_limit` wait for a second person (`Approvals::gate`).
+  - Tests: "Deleting (the super admin's undo)" in `backend/tests/run.php`.
 
 **Savings rules** (`Support/Savings`):
 

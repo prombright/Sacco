@@ -1,1 +1,0 @@
-import{X as n,m as o,y as r}from"./index-OS3n4Kjt.js";const i=n("office",()=>{const e=o(null);let t=0;async function a(f=!1){if(!(!f&&Date.now()-t<2e4)){t=Date.now();try{e.value=await r.get("/office/counts")}catch{}}}return{waiting:e,refresh:a}});export{i as u};

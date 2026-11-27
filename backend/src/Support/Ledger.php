@@ -178,8 +178,10 @@ final class Ledger
             'reversal_of' => $t['reversal_of'] ? (int) $t['reversal_of'] : null,
             'reversed_by' => $t['reversed_by'] ? (int) $t['reversed_by'] : null,
             'in_error' => (bool) ($t['in_error'] ?? false),
-            // A standalone entry the super admin may correct or delete
+            // A standalone entry the super admin may correct; any entry the super admin may delete
             'editable' => self::fixable($t) === null,
+            'deletable' => true,
+            'delete_note' => Erase::transactionNote($t),
             'created_by_name' => $t['created_by_name'],
             'created_at' => $t['created_at'],
         ];

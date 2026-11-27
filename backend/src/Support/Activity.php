@@ -34,6 +34,8 @@ final class Activity
             'loan.brought_in' => "brought in a loan of {$amount('amount')} from the old records",
             'loan.payment_recorded' => "recorded a loan repayment of {$amount('amount')}",
             'loan.payment_reversed' => 'reversed a loan repayment',
+            'loan.payment_deleted' => 'deleted a loan repayment made by mistake (the member was not told)',
+            'loan.deleted' => 'deleted a loan made by mistake (the member was not told)',
             'loan.settled_early' => "recorded a loan paid off early ({$amount('amount')})",
             'loan.penalties_charged' => 'charged late-payment penalties on ' . ($d['count'] ?? 0) . ' loans',
             'loan.charge_waived' => 'waived a loan charge',

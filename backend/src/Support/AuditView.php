@@ -28,7 +28,7 @@ final class AuditView
         'settings.changed', 'settings.logo', 'settings.logo_removed', 'loan_product.created', 'loan_product.updated',
         'users.office_access', 'users.linked', 'users.unlinked', 'platform.user_role', 'platform.user_status', 'user.unlocked', 'user.password_reset', 'members.sign_in_slips', 'password.reset',
         'member.slow_payer_marked', 'member.slow_payer_lifted', 'member.exited',
-        'loan.months_changed', 'loan.charge_waived', 'loan.security_removed', 'loan.payment_reversed', 'loan.guarantee_on_paper', 'loan.brought_in',
+        'loan.months_changed', 'loan.charge_waived', 'loan.security_removed', 'loan.payment_reversed', 'loan.payment_deleted', 'loan.deleted', 'loan.guarantee_on_paper', 'loan.brought_in',
         'membership_fee.waived', 'membership_fee.undone',
         'member.deleted', 'transaction.edited', 'transaction.deleted', 'transaction.entered_in_error', 'transfer.reversed', 'payroll.reversed', 'dividend.reversed', 'cashbook.reversed', 'journal.reversed', 'journal.posted',
         'investment.return_reversed', 'bank_rec.deleted', 'bank_rec.reopened',

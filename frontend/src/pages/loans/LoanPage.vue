@@ -8,8 +8,8 @@ import { downloadGuaranteeForm, downloadLoanForm, downloadLoanLetter, type Guara
 import MoneyAccountSelect from '@/components/MoneyAccountSelect.vue'
 import { ask } from '@/confirm'
 import { computed, reactive, ref, watch } from 'vue'
-import { CheckCircleIcon, DocumentTextIcon, ExclamationTriangleIcon, ShieldCheckIcon, XCircleIcon } from '@heroicons/vue/24/outline'
-import { useRoute } from 'vue-router'
+import { CheckCircleIcon, DocumentTextIcon, ExclamationTriangleIcon, ShieldCheckIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/24/outline'
+import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api'
 import { useAuth } from '@/stores/auth'
 import type { Installment, Loan, LoanCharge, LoanPayment, LoanSecurity, PaymentReceipt, PickedMember, LoanGuarantor } from '@/types'
@@ -46,7 +46,7 @@ load()
 
 // --- Actions: each opens a small form in a dialog --------------------------------------
 
-type Dialog = 'reject' | 'disburse' | 'payment' | 'reverse' | 'guarantor' | 'settle' | 'waive' | 'approve' | null | 'replace' | 'security' | 'paper' | 'months'
+type Dialog = 'reject' | 'disburse' | 'payment' | 'reverse' | 'deletePayment' | 'deleteLoan' | 'guarantor' | 'settle' | 'waive' | 'approve' | null | 'replace' | 'security' | 'paper' | 'months'
 const dialog = ref<Dialog>(null)
 const form = reactive({ note: '', date: today, reference: '', amount: '', reason: '', message: '', money_account_id: '' })
 const newGuarantor = ref<(PickedMember & { amount: string }) | null>(null)
@@ -146,6 +146,32 @@ function openPaper(g?: LoanGuarantor) {
   open('paper')
   if (g) newGuarantor.value = { id: g.guarantor_id, full_name: g.full_name, account_no: g.account_no, amount: String(Math.round(Number(g.requested_amount ?? g.amount))) }
   else if (loan.value?.guarantee_shortfall) form.amount = String(Math.round(Number(loan.value.guarantee_shortfall.amount)))
+}
+
+// The super admin's delete: gone as if never made, the member isn't told (the audit log keeps it)
+const router = useRouter()
+const canDelete = computed(() => auth.isSuperAdmin && canAdmin.value)
+async function remove(path: string) {
+  formError.value = ''
+  busy.value = true
+  try {
+    const res = await api.delete<{ loan?: Loan; pending_approval?: unknown } | null>(path, { reason: form.reason })
+    const whole = dialog.value === 'deleteLoan'
+    dialog.value = null
+    if (res && 'pending_approval' in res && res.pending_approval) return
+    if (whole) {
+      toast('Loan deleted. The member was not told.')
+      await router.replace(auth.isAdmin ? { name: 'admin-loans' } : { name: 'loans' })
+      return
+    }
+    if (res && res.loan) loan.value = res.loan
+    else await load()
+    toast('Repayment deleted. The member was not told.')
+  } catch (e) {
+    formError.value = e instanceof ApiError ? e.message : 'Something went wrong. Please try again.'
+  } finally {
+    busy.value = false
+  }
 }
 
 async function act(path: string, body: Record<string, unknown> = {}, confirmText?: string) {
@@ -365,6 +391,7 @@ async function loanForm() {
             <DocumentTextIcon class="h-4 w-4" aria-hidden="true" />Approval letter
           </button>
           <StatusBadge :label="loanStatus[loan.status].label" :style-class="loanStatus[loan.status].style" />
+          <button v-if="canDelete" type="button" class="btn-ghost px-2 py-1 !text-red-700" @click="open('deleteLoan')"><TrashIcon class="h-4 w-4" aria-hidden="true" />Delete loan</button>
         </div>
       </div>
 
@@ -724,7 +751,10 @@ async function loanForm() {
               </p>
               <p class="text-gray-600">{{ formatDate(p.paid_on) }}<template v-if="p.reference"> · {{ p.reference }}</template><template v-if="p.narration"> · {{ p.narration }}</template><template v-if="p.created_by_name"> · by {{ p.created_by_name }}</template></p>
             </div>
-            <button v-can="'loans'" v-if="canAdmin && !p.reversal_of && !p.reversed_by" type="button" class="btn-ghost px-2 py-1" @click="open('reverse', p)">Reverse</button>
+            <div class="flex shrink-0 items-center gap-1">
+              <button v-can="'loans'" v-if="canAdmin && !p.reversal_of && !p.reversed_by" type="button" class="btn-ghost px-2 py-1" @click="open('reverse', p)">Reverse</button>
+              <button v-if="canDelete && !p.reversal_of" type="button" class="btn-ghost px-2 py-1 !text-red-700" @click="open('deletePayment', p)">Delete</button>
+            </div>
           </li>
         </ul>
       </section>
@@ -840,6 +870,50 @@ async function loanForm() {
         <div class="sheet-actions flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" class="btn-secondary" @click="dialog = null">Cancel</button>
           <button type="submit" class="btn-primary" :disabled="busy || !form.reason.trim()">Reverse repayment</button>
+        </div>
+      </form>
+    </Modal>
+
+    <Modal v-if="dialog === 'deletePayment' && reversing" title="Delete a repayment" @close="dialog = null">
+      <form class="space-y-4" @submit.prevent="remove(`/loan-payments/${reversing.id}`)">
+        <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>
+        <div class="rounded-xl bg-gray-50 p-4 text-sm">
+          <p class="font-semibold tabular-nums">{{ formatMoney(reversing.amount) }} repayment</p>
+          <p class="mt-1 text-gray-600">{{ formatDate(reversing.paid_on) }}<template v-if="reversing.reference"> · {{ reversing.reference }}</template></p>
+        </div>
+        <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          The repayment disappears as if it was never recorded (with its reversal, or the whole transfer if it came from savings), and the loan is worked out again.
+          <strong>The member is not told.</strong> The office is, and the audit report keeps what was deleted, by whom and why.
+        </p>
+        <div><label for="del-why" class="label">Why it is being deleted</label><input id="del-why" v-model="form.reason" class="input" maxlength="255" placeholder="e.g. recorded twice" /></div>
+        <div class="sheet-actions flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="btn-secondary" @click="dialog = null">Cancel</button>
+          <button type="submit" class="btn bg-red-600 text-white hover:bg-red-700" :disabled="busy || !form.reason.trim()">{{ busy ? 'Deleting…' : 'Delete the repayment' }}</button>
+        </div>
+      </form>
+    </Modal>
+
+    <Modal v-if="dialog === 'deleteLoan' && loan" title="Delete this loan" @close="dialog = null">
+      <form class="space-y-4" @submit.prevent="remove(`/loans/${loan.id}`)">
+        <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>
+        <div class="rounded-xl bg-gray-50 p-4 text-sm">
+          <p class="font-semibold">{{ loan.loan_no }} · <span class="tabular-nums">{{ formatMoney(loan.amount) }}</span></p>
+          <p class="mt-1 text-gray-600">{{ loan.borrower_name }} · {{ loanStatus[loan.status].label }}</p>
+        </div>
+        <div class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p>The whole loan goes as if it was never applied for:</p>
+          <ul class="mt-1 list-disc space-y-0.5 pl-5">
+            <li>its payment plan, every repayment on it, penalties and loan security;</li>
+            <li>its guarantors, whose savings are free again;</li>
+            <li>its processing fee, which goes back into the savings of the member;</li>
+            <li v-if="loan.replaces_loan_id">the repayment that cleared the earlier loan, which is open again as it was.</li>
+          </ul>
+          <p class="mt-1"><strong>The member and the guarantors are not told.</strong> The office is, and the audit report keeps what was deleted, by whom and why.</p>
+        </div>
+        <div><label for="del-loan-why" class="label">Why it is being deleted</label><input id="del-loan-why" v-model="form.reason" class="input" maxlength="255" placeholder="e.g. entered for the wrong member" /></div>
+        <div class="sheet-actions flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" class="btn-secondary" @click="dialog = null">Cancel</button>
+          <button type="submit" class="btn bg-red-600 text-white hover:bg-red-700" :disabled="busy || !form.reason.trim()">{{ busy ? 'Deleting…' : 'Delete the loan' }}</button>
         </div>
       </form>
     </Modal>

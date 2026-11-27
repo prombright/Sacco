@@ -758,6 +758,79 @@ final class LoanController
     }
 
     /**
+     * DELETE /api/loan-payments/{id} { reason } (super admin) - the repayment goes as if never
+     * made (with its reversal, or the whole transfer that made it) and the loan is worked out
+     * again. Nobody is told; the audit log keeps it.
+     */
+    public function destroyPayment(Request $request): never
+    {
+        $db = Database::tenant();
+        $stmt = $db->prepare('SELECT * FROM loan_payments WHERE id = ?');
+        $stmt->execute([(int) $request->param('id')]);
+        $payment = $stmt->fetch() ?: Response::error('Repayment not found.', 404);
+        $loan = $this->findForAdmin((int) $payment['loan_id']);
+        if ($why = \Sacco\Support\Erase::paymentBlock($payment)) {
+            Response::error($why, 422);
+        }
+        $reason = mb_substr($request->string('reason'), 0, 255);
+        if ($reason === '') {
+            Response::error('Say why it is being deleted: it is kept in the audit report.', 422, ['reason' => 'Required']);
+        }
+        Periods::check($payment['paid_on']);
+        Approvals::gate($request, [self::class, 'destroyPayment'], 'deletion', 'loans', abs(Money::fromDecimal($payment['amount'])),
+            'Delete a repayment of ' . Notify::money(ltrim($payment['amount'], '-')) . " on loan {$loan['loan_no']} (" . $this->borrowerName((int) $loan['user_id']) . "): $reason",
+            (int) $loan['user_id']);
+        try {
+            $removed = Database::transaction(function (\PDO $db) use ($payment) {
+                $erase = new \Sacco\Support\Erase($db);
+                $erase->loanPayment((int) $payment['id']);
+                $erase->finish();
+                return $erase->removed;
+            });
+        } catch (LedgerException $e) {
+            Response::error($e->getMessage(), 422);
+        }
+        Audit::log('loan.payment_deleted', 'loan_payment', (int) $payment['id'], [
+            'loan' => $loan['loan_no'], 'amount' => $payment['amount'], 'paid_on' => $payment['paid_on'], 'reference' => $payment['reference'], 'reason' => $reason, 'removed' => $removed,
+        ]);
+        Response::ok(['loan' => $this->detail((int) $loan['id'])]);
+    }
+
+    /**
+     * DELETE /api/loans/{id} { reason } (super admin) - the whole loan goes as if never applied
+     * for: schedule, repayments, charges, guarantors (their savings are free again), its fee, and
+     * for a top-up the repayment that cleared the old loan, which opens again. Nobody is told.
+     */
+    public function destroy(Request $request): never
+    {
+        $loan = $this->findForAdmin((int) $request->param('id'));
+        $reason = mb_substr($request->string('reason'), 0, 255);
+        if ($reason === '') {
+            Response::error('Say why it is being deleted: it is kept in the audit report.', 422, ['reason' => 'Required']);
+        }
+        if ($loan['disbursed_on']) {
+            Periods::check($loan['disbursed_on']);
+        }
+        Approvals::gate($request, [self::class, 'destroy'], 'deletion', 'loans', Money::fromDecimal($loan['amount']),
+            "Delete loan {$loan['loan_no']} of " . Notify::money($loan['amount']) . ' (' . $this->borrowerName((int) $loan['user_id']) . "): $reason",
+            (int) $loan['user_id']);
+        try {
+            $removed = Database::transaction(function (\PDO $db) use ($loan) {
+                $erase = new \Sacco\Support\Erase($db);
+                $erase->loan((int) $loan['id']);
+                $erase->finish();
+                return $erase->removed;
+            });
+        } catch (LedgerException $e) {
+            Response::error($e->getMessage(), 422);
+        }
+        Audit::log('loan.deleted', 'loan', (int) $loan['id'], [
+            'loan' => $loan['loan_no'], 'member' => (int) $loan['user_id'], 'amount' => $loan['amount'], 'status' => $loan['status'], 'reason' => $reason, 'removed' => $removed,
+        ]);
+        Response::ok();
+    }
+
+    /**
      * POST /api/loans/{id}/guarantors/{gid}/replace { user_id, amount? } - the borrower, or the
      * office, asks another member to take over a guarantee. The old guarantor is released once the
      * new one agrees to cover at least what they pledged.

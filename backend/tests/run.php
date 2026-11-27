@@ -352,6 +352,131 @@ Guarantors: one is enough when they cover it; less means asking someone else for
         check('The third covers the 900,000: the loan goes to the office', $loanRow()['status'] === 'pending_approval');
         check('...and the fourth, who had not answered, is no longer asked', $db->query("SELECT status FROM loan_guarantors WHERE id = $g4")->fetchColumn() === 'withdrawn');
         check('One guarantor is enough when they cover it all', Loans::guarantorsNeeded(150_000_000, Loans::productRules($db, $product)) === 1);
+
+        echo "\nDeleting (the super admin's undo)\n";
+        $erase = function (callable $do) use ($db): ?string {
+            $db->beginTransaction();
+            try {
+                $e = new \Sacco\Support\Erase($db);
+                $do($e);
+                $e->finish();
+                $db->commit();
+                return null;
+            } catch (\Throwable $ex) {
+                $db->rollBack();
+                return $ex->getMessage();
+            }
+        };
+        $bal = fn (int $u) => Ledger::balance($db, $u, 'savings');
+        $txId = fn (int $u, string $type) => (int) $db->query("SELECT id FROM transactions WHERE user_id = $u AND type = '$type' ORDER BY id LIMIT 1")->fetchColumn();
+        $count = fn (string $sql) => (int) $db->query($sql)->fetchColumn();
+
+        $del = $member('Delete Test', '931');
+        $post($del, 'savings', 'deposit', 500_000);
+        $post($del, 'savings', 'deposit', 300_000);
+        $first = $txId($del, 'deposit');
+        $err = $erase(fn ($e) => $e->transaction($first));
+        $last = $db->query("SELECT balance_after FROM transactions WHERE user_id = $del ORDER BY id DESC LIMIT 1")->fetchColumn();
+        check('Deleting a deposit takes it out and works the balance out again', $err === null && $bal($del) === 30_000_000 && Money::fromDecimal($last) === 30_000_000, (string) $err);
+        $post($del, 'savings', 'withdrawal', -250_000);
+        $second = $txId($del, 'deposit');
+        $err = $erase(fn ($e) => $e->transaction($second));
+        check('...but not a deposit a later withdrawal needed: nothing changes', $err !== null && $bal($del) === 5_000_000);
+
+        // A paid withdrawal with its fee charged on top
+        $wd = $member('Withdraw Test', '932');
+        $post($wd, 'savings', 'deposit', 1_000_000);
+        $post($wd, 'savings', 'withdrawal', -200_000);
+        $wTx = $count("SELECT MAX(id) FROM transactions WHERE user_id = $wd");
+        $db->prepare("INSERT INTO withdrawal_requests (request_no, user_id, amount, fee, fee_on_top, status, transaction_id) VALUES ('WR-T1', ?, 200000, 6000, 1, 'paid', ?)")->execute([$wd, $wTx]);
+        $db->beginTransaction();
+        Ledger::post($db, $wd, 'savings', 'charge', -600_000, ['value_date' => '2026-01-15', 'narration' => 'Withdrawal fee on WR-T1', 'created_by' => null]);
+        $db->commit();
+        $err = $erase(fn ($e) => $e->transaction($txId($wd, 'charge')));
+        check('Deleting a withdrawal fee takes the whole withdrawal away: the savings are as before', $err === null && $bal($wd) === 100_000_000
+            && $count("SELECT COUNT(*) FROM withdrawal_requests WHERE request_no = 'WR-T1'") === 0, (string) $err);
+
+        // A loan repayment
+        $lp = $member('Repay Test', '933');
+        $ln = $loanOf($lp, 1_200_000, 12, '1.00', '2026-01-10');
+        $p1 = $pay((int) $ln['id'], 200_000, '2026-02-10');
+        $pay((int) $ln['id'], 200_000, '2026-03-10');
+        $err = $erase(fn ($e) => $e->loanPayment($p1));
+        $paid = Money::fromDecimal($db->query("SELECT COALESCE(SUM(amount), 0) FROM loan_payment_allocations WHERE loan_id = {$ln['id']}")->fetchColumn());
+        check('Deleting a repayment takes it off the loan, which is worked out again', $err === null && $paid === 20_000_000
+            && $count("SELECT COUNT(*) FROM loan_payments WHERE loan_id = {$ln['id']}") === 1, (string) $err);
+
+        // A whole loan with a guarantor and a fee from savings
+        $bw = $member('Borrow Test', '934');
+        $gu = $member('Guarantee Test', '935');
+        $post($bw, 'savings', 'deposit', 400_000);
+        $post($gu, 'savings', 'deposit', 2_000_000);
+        $whole = $loanOf($bw, 1_000_000, 10, '1.00', '2026-01-10');
+        $db->prepare("INSERT INTO loan_guarantors (loan_id, guarantor_id, amount, requested_amount, status) VALUES (?, ?, 600000, 600000, 'accepted')")->execute([$whole['id'], $gu]);
+        $db->beginTransaction();
+        Ledger::post($db, $bw, 'savings', 'loan_fee', -1_000_000, ['value_date' => '2026-01-10', 'reference' => $whole['loan_no'], 'created_by' => null]);
+        $db->commit();
+        $pay((int) $whole['id'], 150_000, '2026-02-10');
+        check('(before) the guarantor has savings held for the loan', Loans::pledged($db, $gu) > 0);
+        $err = $erase(fn ($e) => $e->loan((int) $whole['id']));
+        check('Deleting a loan takes it all away: no loan, schedule, repayments or guarantors left', $err === null
+            && $count("SELECT COUNT(*) FROM loans WHERE id = {$whole['id']}") === 0
+            && $count("SELECT COUNT(*) FROM loan_installments WHERE loan_id = {$whole['id']}") === 0
+            && $count("SELECT COUNT(*) FROM loan_payments WHERE loan_id = {$whole['id']}") === 0
+            && $count("SELECT COUNT(*) FROM loan_guarantors WHERE loan_id = {$whole['id']}") === 0, (string) $err);
+        check('...its processing fee is back in the savings of the borrower', $bal($bw) === 40_000_000);
+        check('...and the savings of the guarantor are free again', Loans::pledged($db, $gu) === 0);
+
+        // A top-up that cleared an old loan
+        $tu = $member('Top-up Test', '936');
+        $old = $loanOf($tu, 1_200_000, 12, '1.00', '2026-01-10');
+        $pay((int) $old['id'], 300_000, '2026-02-10');
+        $interestBefore = $db->query("SELECT SUM(interest) FROM loan_installments WHERE loan_id = {$old['id']}")->fetchColumn();
+        $new = $loanOf($tu, 2_000_000, 12, '1.00', '2026-03-01');
+        $db->prepare('UPDATE loans SET replaces_loan_id = ? WHERE id = ?')->execute([$old['id'], $new['id']]);
+        $quote = Loans::settlementQuote($db, (int) $old['id']);
+        Loans::waiveFutureInterest($db, (int) $old['id'], $quote['keep']);
+        $db->prepare('INSERT INTO loan_payments (loan_id, amount, paid_on, reference, narration) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$old['id'], Money::toDecimal($quote['amount']), '2026-03-01', $new['loan_no'], "Cleared by top-up loan {$new['loan_no']}"]);
+        Loans::applyPayments($db, (int) $old['id']);
+        $db->prepare("UPDATE loans SET settled_early_on = '2026-03-01' WHERE id = ?")->execute([$old['id']]);
+        check('(before) the top-up closed the old loan', $db->query("SELECT status FROM loans WHERE id = {$old['id']}")->fetchColumn() === 'closed');
+        $clearing = $count("SELECT id FROM loan_payments WHERE loan_id = {$old['id']} AND narration LIKE 'Cleared%'");
+        check('The repayment a top-up made cannot be deleted on its own', $erase(fn ($e) => $e->loanPayment($clearing)) !== null);
+        check('...nor the old loan while the top-up stands', $erase(fn ($e) => $e->loan((int) $old['id'])) !== null);
+        $err = $erase(fn ($e) => $e->loan((int) $new['id']));
+        $oldNow = $db->query("SELECT status, settled_early_on FROM loans WHERE id = {$old['id']}")->fetch();
+        check('Deleting the top-up opens the old loan again, as it was', $err === null && $oldNow['status'] === 'active' && $oldNow['settled_early_on'] === null
+            && $db->query("SELECT SUM(interest) FROM loan_installments WHERE loan_id = {$old['id']}")->fetchColumn() === $interestBefore, (string) $err . json_encode($oldNow));
+
+        // A transfer from savings to a loan
+        $tr = $member('Transfer Test', '937');
+        $post($tr, 'savings', 'deposit', 800_000);
+        $tl = $loanOf($tr, 600_000, 6, '1.00', '2026-01-10');
+        $db->beginTransaction();
+        $db->prepare("INSERT INTO transfers (transfer_no, from_user_id, from_account, to_user_id, to_account, loan_id, amount, value_date, reason, status) VALUES ('TR-T1', ?, 'savings', ?, 'loan', ?, 100000, '2026-02-10', 'Test', 'posted')")->execute([$tr, $tr, $tl['id']]);
+        $tid = (int) $db->lastInsertId();
+        $out = Ledger::post($db, $tr, 'savings', 'transfer', -10_000_000, ['value_date' => '2026-02-10', 'transfer_id' => $tid, 'created_by' => null]);
+        $db->prepare("INSERT INTO loan_payments (loan_id, amount, paid_on, reference, transfer_id) VALUES (?, 100000, '2026-02-10', 'TR-T1', ?)")->execute([$tl['id'], $tid]);
+        $lpid = (int) $db->lastInsertId();
+        $db->prepare('UPDATE transfers SET out_transaction_id = ?, loan_payment_id = ? WHERE id = ?')->execute([$out['id'], $lpid, $tid]);
+        Loans::applyPayments($db, (int) $tl['id']);
+        $db->commit();
+        $err = $erase(fn ($e) => $e->transaction((int) $out['id']));
+        check('Deleting one side of a transfer takes the whole transfer, and the loan repayment it made', $err === null && $bal($tr) === 80_000_000
+            && $count("SELECT COUNT(*) FROM transfers WHERE id = $tid") === 0
+            && $count("SELECT COUNT(*) FROM loan_payments WHERE loan_id = {$tl['id']}") === 0, (string) $err);
+
+        // A fee taken from savings
+        $fm = $member('Fee Test', '938');
+        $post($fm, 'savings', 'deposit', 100_000);
+        $db->beginTransaction();
+        $feeTx = Ledger::post($db, $fm, 'savings', 'membership_fee', -2_500_000, ['value_date' => '2026-01-20', 'created_by' => null]);
+        $db->prepare("INSERT INTO membership_fees (user_id, kind, year, amount, status, method, paid_on, transaction_id) VALUES (?, 'membership', 2026, 25000, 'paid', 'savings', '2026-01-20', ?)")->execute([$fm, $feeTx['id']]);
+        $db->commit();
+        $err = $erase(fn ($e) => $e->transaction((int) $feeTx['id']));
+        check('Deleting a fee taken from savings puts the money back, and the fee is owed again', $err === null && $bal($fm) === 10_000_000
+            && $db->query("SELECT status FROM membership_fees WHERE user_id = $fm")->fetchColumn() === 'unpaid', (string) $err);
     });
 } catch (\Throwable $e) {
     $failed[] = 'Unexpected error';

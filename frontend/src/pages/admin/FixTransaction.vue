@@ -66,6 +66,7 @@ async function save() {
       </template>
       <template v-else>
         <div><label for="fx-why" class="label">Why it is being deleted</label><input id="fx-why" v-model="form.reason" class="input" maxlength="255" placeholder="e.g. recorded twice" /></div>
+        <p v-if="t.delete_note" class="rounded-lg bg-brand/5 px-3 py-2 text-sm text-ink"><strong>Goes with it:</strong> {{ t.delete_note }}</p>
         <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           The entry disappears from the member's account and their balance goes back to what it was without it. <strong>The member is not told.</strong>
           The office is, and the audit report keeps what was deleted, by whom and why.

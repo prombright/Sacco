@@ -460,10 +460,40 @@ In **Transactions & reversals**:
 
 - **Reverse**: a new opposite entry; both stay visible.
 - **Entered in error**: the member sees neither the mistake nor the correction.
-- **Edit** or **delete** (super admin, for deposits, withdrawals, adjustments and opening
-  balances): balances after it are recomputed and the audit log keeps the old values.
+- **Edit** (super admin, for deposits, withdrawals, adjustments and opening balances): the member
+  is told what changed; balances after it are recomputed.
+- **Delete** (super admin only, any entry): see "Deleting a mistake" below.
 
-Entries that came from a payroll batch, a loan or a transfer are undone from where they came from.
+### Deleting a mistake (super admin only)
+
+A super admin can delete **any entry, any loan repayment, or a whole loan**, as if it had never
+been made. Everything that came with it goes too, and every balance and loan it touched is worked
+out again. **The member is not told** (nor guarantors); office staff get a short note, and the
+audit report keeps what was deleted, by whom and why.
+
+| What you delete | Where | What goes with it |
+|---|---|---|
+| A savings or shares entry | The member's page > the entry > **Delete** | Its reversal, if any |
+| One side of a transfer | Same | The whole transfer, both sides, and the loan repayment it made |
+| A paid withdrawal (or its fee) | Same | The whole withdrawal and its fee, as if never asked for |
+| A fee taken from savings | Same | The money goes back; the fee is owed again |
+| Savings interest paid into savings | Same | The interest is held for the member again |
+| A loan repayment | The loan's page > the repayment > **Delete** | Its reversal, or the transfer that made it; paying off early is undone |
+| A whole loan | The loan's page > **Delete loan** | Its plan, repayments, penalties, security, guarantors (their savings are free again), its processing fee (back in savings); for a top-up, the old loan opens again as it was |
+
+Rules:
+
+- Say why; the reason is kept in the audit report.
+- You can't delete on your own account or your own loan.
+- Nothing dated in a closed year can be deleted.
+- A deletion that would take a balance below zero is refused (for example a deposit that a later
+  withdrawal needed): delete the later entry first.
+- The old loan a top-up cleared can't be deleted while the top-up stands: delete the top-up first.
+- Above the approval limit, a second office person approves the deletion first.
+- **There is no undo** except restoring a backup, so check before you delete.
+
+Entries that came from a payroll batch can also be undone together: reverse the batch in Payroll
+deductions.
 
 ### Savings interest
 

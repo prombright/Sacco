@@ -764,9 +764,6 @@ final class TransactionController
         if (Auth::isMe((int) $t['user_id'])) {
             Response::error('You can\'t delete entries on your own account. Ask another super admin.', 403);
         }
-        if ($why = Ledger::fixable($t)) {
-            Response::error($why, 422);
-        }
         $reason = mb_substr($request->string('reason'), 0, 255);
         if ($reason === '') {
             Response::error('Say why it is being deleted: it is kept in the audit report.', 422, ['reason' => 'Required']);
@@ -778,10 +775,13 @@ final class TransactionController
         Approvals::gate($request, [self::class, 'destroy'], 'deletion', 'money', abs(Money::fromDecimal((string) $t['amount'])),
             'Delete a ' . str_replace('_', ' ', $t['type']) . ' of ' . Notify::money(ltrim($t['amount'], '-')) . " on $name's {$t['account']}: $reason",
             (int) $t['user_id']);
+        // Everything that came with it goes too (a transfer, a withdrawal, a fee...), and nobody is told
         try {
-            Database::transaction(function (\PDO $db) use ($t) {
-                $db->prepare('DELETE FROM transactions WHERE id = ?')->execute([$t['id']]);
-                Ledger::rebalance($db, (int) $t['user_id'], $t['account']);
+            $removed = Database::transaction(function (\PDO $db) use ($t) {
+                $erase = new \Sacco\Support\Erase($db);
+                $erase->transaction((int) $t['id']);
+                $erase->finish();
+                return $erase->removed;
             });
         } catch (LedgerException $e) {
             Response::error($e->getMessage(), 422);
@@ -789,6 +789,7 @@ final class TransactionController
         Audit::log('transaction.deleted', 'transaction', (int) $t['id'], [
             'member' => (int) $t['user_id'], 'account' => $t['account'], 'type' => $t['type'], 'amount' => $t['amount'],
             'value_date' => $t['value_date'], 'reference' => $t['reference'], 'narration' => $t['narration'], 'reason' => $reason,
+            'removed' => $removed,
         ]);
         Response::ok(['balances' => Ledger::balances((int) $t['user_id'])]);
     }
