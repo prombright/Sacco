@@ -53,6 +53,7 @@ const router = createRouter({
         { path: 'admin/notices', name: 'notices', component: () => import('@/pages/admin/NoticesPage.vue'), meta: { admin: true, title: 'Notices' } },
         { path: 'statement', name: 'statement', component: () => import('@/pages/StatementPrintPage.vue'), meta: { member: true, title: 'My statement' } },
         { path: 'loans', name: 'loans', component: () => import('@/pages/loans/LoansPage.vue'), meta: { member: true, title: 'My loans' } },
+        { path: 'guarantees', name: 'guarantees', component: () => import('@/pages/loans/GuaranteesPage.vue'), meta: { member: true, title: 'Guarantees' } },
         { path: 'loans/apply', name: 'loan-apply', component: () => import('@/pages/loans/ApplyLoanPage.vue'), meta: { member: true, title: 'Apply for a loan' } },
         { path: 'loans/:id(\\d+)', name: 'loan', component: () => import('@/pages/loans/LoanPage.vue'), meta: { title: 'Loan' } },
         { path: 'admin/arrears', name: 'arrears', component: () => import('@/pages/admin/ArrearsPage.vue'), meta: { admin: true, title: 'Arrears follow-up' } },

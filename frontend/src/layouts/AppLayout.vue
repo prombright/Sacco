@@ -31,6 +31,7 @@ import {
   MagnifyingGlassIcon,
   MoonIcon,
   SunIcon,
+  ShieldCheckIcon,
 } from '@heroicons/vue/24/outline'
 import { useTheme } from '@/stores/theme'
 import { useAuth } from '@/stores/auth'
@@ -102,6 +103,7 @@ const groups = computed<NavGroup[]>(() => {
           { name: 'messages', label: t('Messages'), icon: ChatBubbleLeftRightIcon, badge: messages.unread },
           { name: 'office-chat', label: t('Write to the office'), icon: PencilSquareIcon },
           { name: 'loans', label: t('Loans'), icon: BanknotesIcon, also: ['loan'] },
+          { name: 'guarantees', label: t('Guarantees'), icon: ShieldCheckIcon },
           { name: 'receipts-mine', label: t('Transactions'), icon: ArrowsRightLeftIcon },
           { name: 'profile', label: t('Profile'), icon: UserCircleIcon },
           { name: 'help', label: t('Help'), icon: QuestionMarkCircleIcon },

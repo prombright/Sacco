@@ -102,7 +102,10 @@ onMounted(load)
     </section>
 
     <section v-if="standing.length || released.length" :class="{ 'mt-6': pending.length }">
-      <h2 class="font-semibold">Loans I guarantee</h2>
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-semibold">Loans I guarantee</h2>
+        <RouterLink :to="{ name: 'guarantees' }" class="text-sm font-semibold text-brand hover:underline">All my guarantees →</RouterLink>
+      </div>
       <p class="mt-1 text-sm text-gray-600">
         Nothing is taken from your savings. The part you guarantee is held: you can't withdraw it or pledge it for someone else
         until it's repaid. As each loan is repaid the hold gets smaller, and when it's fully repaid you're cleared.

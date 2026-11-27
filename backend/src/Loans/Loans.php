@@ -294,7 +294,7 @@ final class Loans
             $cover = Money::fromDecimal($l['self_cover']);
             if ($l['status'] === 'active') {
                 $loan = Money::fromDecimal($l['amount']);
-                $cover = $loan > 0 ? (int) (ceil($cover * (Money::fromDecimal($l['principal_left']) / $loan) / LoanMath::UNIT) * LoanMath::UNIT) : 0;
+                $cover = $loan > 0 ? (int) (ceil($cover * min(1, max(0, Money::fromDecimal($l['principal_left']) / $loan)) / LoanMath::UNIT) * LoanMath::UNIT) : 0;
             }
             $held += $cover;
         }
@@ -334,7 +334,8 @@ final class Loans
             $repaid = 0;
             if ($row['status'] === 'active') {
                 $loan = Money::fromDecimal($row['loan_amount']);
-                $ratio = $loan > 0 ? Money::fromDecimal($row['principal_left']) / $loan : 0;
+                // Capped at 1: interest added to a loan never makes a guarantor hold more than they pledged
+                $ratio = $loan > 0 ? min(1, max(0, Money::fromDecimal($row['principal_left']) / $loan)) : 0;
                 // Float only for the ratio (pledge x principal could pass the int range); rounded up
                 // to whole currency units so a pledge never shows stray cents
                 $held = (int) (ceil($pledge * $ratio / LoanMath::UNIT) * LoanMath::UNIT);

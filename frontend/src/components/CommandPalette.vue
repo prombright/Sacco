@@ -41,6 +41,7 @@ const memberPages: Hit[] = [
   { key: 'p-statement', group: 'Pages', title: 'My statement', detail: 'Every entry on my savings and shares', icon: DocumentTextIcon, to: { name: 'statement' } },
   { key: 'p-statement-print', group: 'Pages', title: 'Print a statement', detail: 'A statement for a period, to print or save', icon: PrinterIcon, to: { name: 'statement-print' } },
   { key: 'p-receipts', group: 'Pages', title: 'Receipts', detail: 'Receipts for money paid in', icon: ReceiptPercentIcon, to: { name: 'receipts-mine' } },
+  { key: 'p-guarantees', group: 'Pages', title: 'Guarantees', detail: 'Who I guarantee, for how much, and who guarantees me', icon: BanknotesIcon, to: { name: 'guarantees' } },
   { key: 'p-loans', group: 'Pages', title: 'My loans', detail: 'Loans, repayments and guarantees', icon: BanknotesIcon, to: { name: 'loans' } },
   { key: 'p-loan-apply', group: 'Pages', title: 'Apply for a loan', detail: 'Borrow against my savings', icon: PlusCircleIcon, to: { name: 'loan-apply' } },
   { key: 'p-withdrawals', group: 'Pages', title: 'Withdraw savings', detail: 'Ask to take out savings', icon: WalletIcon, to: { name: 'withdrawals' } },

@@ -280,7 +280,7 @@ const welcome = ref(true)
                 <p class="text-sm text-white/80">{{ t('Savings') }}</p>
                 <p class="whitespace-nowrap text-lg font-extrabold sm:text-2xl lg:text-xl"><CountUp :value="data.balances.savings" :format="show" :delay="200" /></p>
                 <p v-if="Number(data.pledged) > 0" class="mt-1 text-xs text-white/75">
-                  <span class="font-semibold text-white">−{{ show(data.pledged) }}</span> {{ t('held for loans and guarantees') }}<br />
+                  <RouterLink :to="{ name: 'guarantees' }" class="underline decoration-white/40 underline-offset-2 hover:decoration-white"><span class="font-semibold text-white">−{{ show(data.pledged) }}</span> {{ t('held for loans and guarantees') }}</RouterLink><br />
                   <span class="font-semibold text-white">{{ show(data.free_to_guarantee) }}</span> {{ t('free to guarantee') }}
                 </p>
               </div>
@@ -566,10 +566,11 @@ const welcome = ref(true)
           <p class="text-sm text-gray-500">Dividends &amp; profit so far</p>
           <p class="mt-1 text-lg font-extrabold tabular-nums"><CountUp :value="data.dividends_total" :format="show" /></p>
         </div>
-        <div v-if="Number(data.pledged) > 0" class="stat-card">
+        <RouterLink v-if="Number(data.pledged) > 0" :to="{ name: 'guarantees' }" class="stat-card block transition hover:ring-1 hover:ring-brand/30">
           <p class="flex items-center gap-1 text-sm text-gray-500"><LockClosedIcon class="h-3.5 w-3.5" aria-hidden="true" />{{ t('Held for loans and guarantees') }}</p>
           <p class="mt-1 text-lg font-extrabold tabular-nums"><CountUp :value="data.pledged" :format="show" /></p>
-        </div>
+          <p class="text-xs font-semibold text-brand">See who for →</p>
+        </RouterLink>
         <div v-else class="stat-card">
           <p class="text-sm text-gray-500">{{ t('Free to guarantee') }}</p>
           <p class="mt-1 text-lg font-extrabold tabular-nums"><CountUp :value="data.free_to_guarantee" :format="show" /></p>

@@ -830,8 +830,33 @@ final class LoanController
             $g['repaid_percent'] = $g['loan_status'] === 'closed' ? 100 : ($p['repaid_percent'] ?? 0);
             return $g;
         }, $stmt->fetchAll());
+        // The other side: who stands behind my own loans, and for how much
+        $stmt = $db->prepare(
+            "SELECT g.id, g.amount, g.requested_amount, g.status, g.responded_at, l.id AS loan_id, l.loan_no, l.amount AS loan_amount,
+                    l.status AS loan_status, l.closed_on, u.full_name AS guarantor_name, u.account_no AS guarantor_account,
+                    (SELECT COALESCE(SUM(i.principal - i.principal_paid), 0) FROM loan_installments i WHERE i.loan_id = l.id) AS principal_left
+             FROM loan_guarantors g JOIN loans l ON l.id = g.loan_id JOIN users u ON u.id = g.guarantor_id
+             WHERE l.user_id = ? AND g.status <> 'withdrawn' AND l.status NOT IN ('rejected', 'cancelled')
+             ORDER BY l.id DESC, g.status = 'accepted' DESC, g.amount DESC"
+        );
+        $stmt->execute([$me]);
+        $myGuarantors = array_map(function ($g) {
+            $held = 0;
+            if ($g['status'] === 'accepted' && in_array($g['loan_status'], Loans::OPEN, true)) {
+                $held = Money::fromDecimal($g['amount']);
+                $loan = Money::fromDecimal($g['loan_amount']);
+                if ($g['loan_status'] === 'active' && $loan > 0) {
+                    $held = (int) (ceil($held * min(1, max(0, Money::fromDecimal($g['principal_left']) / $loan)) / LoanMath::UNIT) * LoanMath::UNIT);
+                }
+            }
+            $g['held'] = Money::toDecimal($held);
+            unset($g['principal_left']);
+            return $g;
+        }, $stmt->fetchAll());
         Response::ok([
             'guarantees' => $guarantees,
+            'my_guarantors' => $myGuarantors,
+            'own_held' => Money::toDecimal(Loans::heldForOwnLoans($db, $me)),
             'savings' => Money::toDecimal(Ledger::balance($db, $me, 'savings')),
             'pledged' => Money::toDecimal(array_sum(array_column($pledges, 'held'))),
             'free_savings' => Money::toDecimal(Savings::free($db, $me)),
