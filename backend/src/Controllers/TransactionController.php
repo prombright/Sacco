@@ -616,13 +616,16 @@ final class TransactionController
         $count->execute($args);
         [$total, $in, $out] = $count->fetch(\PDO::FETCH_NUM);
         $stmt = $db->prepare(
-            "SELECT t.*, u.full_name, u.account_no, CASE WHEN c.role = 'super_admin' AND c.office_via_member = 0 THEN 'System administrator' ELSE c.full_name END AS created_by_name, r.id AS reversed_by
+            "SELECT t.*, u.full_name, u.account_no, CASE WHEN c.role = 'super_admin' AND c.office_via_member = 0 THEN 'System administrator' ELSE c.full_name END AS created_by_name, r.id AS reversed_by,
+                    EXISTS (SELECT 1 FROM withdrawal_requests w WHERE w.transaction_id = t.id) AS linked
              FROM transactions t JOIN users u ON u.id = t.user_id LEFT JOIN users c ON c.id = t.created_by
              LEFT JOIN transactions r ON r.reversal_of = t.id
              WHERE $where ORDER BY t.value_date DESC, t.id DESC LIMIT $per OFFSET " . (($page - 1) * $per)
         );
         $stmt->execute($args);
-        Response::ok(['transactions' => $stmt->fetchAll(), 'total' => (int) $total, 'money_in' => $in, 'money_out' => $out, 'page' => $page, 'per_page' => $per]);
+        // What deleting each one also takes with it (the super admin's delete)
+        $rows = array_map(fn ($t) => $t + ['delete_note' => \Sacco\Support\Erase::transactionNote($t)], $stmt->fetchAll());
+        Response::ok(['transactions' => $rows, 'total' => (int) $total, 'money_in' => $in, 'money_out' => $out, 'page' => $page, 'per_page' => $per]);
     }
 
     /** POST /api/transactions/{id}/reverse { reason } (admin) */

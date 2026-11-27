@@ -358,7 +358,7 @@ page of its modules.
 | Section | Modules |
 |---|---|
 | **Members** | Members' messages, Member register, Sign-in slips, Add members from Excel, Membership & subscription, Notices |
-| **Savings & shares** | Deposit, Savings interest, Payroll deductions, Import transactions, Internal transfers, Waiting for approval, Withdrawals, Transactions & reversals |
+| **Savings & shares** | Record a payment, Savings interest, Payroll deductions, Import transactions, Internal transfers, Waiting for approval, Withdrawals, Transactions & reversals |
 | **Loans** | Loan applications, Loan disbursement, Loan forms, Monthly loan interest, Arrears follow-up, Portfolio at risk, Loan portfolio |
 | **Cash book** | Payments (expenses), Receipts (income), Journal entries, Bank reconciliation, Investments, Dividends & profit |
 | **Reports** | Income, Board pack, Annual report, Budget and actual, Year-end closing, Balance sheet, Income statement, Trial balance, Account ledger, Chart of accounts, Member ledger, Monthly statements, Members summary, Audit report, More reports |
@@ -423,10 +423,11 @@ with no money history.)
 
 ## B5. Money in and out
 
-### Record a payment (one sum, split)
+### Record a payment (deposits too)
 
-When a member pays in one sum (cash, or a bank deposit you have confirmed) that goes to several
-places, use **Savings & shares > Record a payment**:
+All money a member pays in by hand (cash, or a bank deposit you have confirmed) is recorded in
+**Savings & shares > Record a payment**. For a simple deposit, tick one line. When one sum goes to
+several places:
 
 1. Choose the member. Their savings, shares and what each running loan still owes are shown.
 2. Type the **amount received** (the total on the bank slip, or the cash counted).
@@ -439,11 +440,8 @@ places, use **Savings & shares > Record a payment**:
 6. Add the date, where it was received, and the slip number, then **Record the payment**.
 
 Everything is saved together or not at all, and the member gets one message listing each part.
-
-### Deposits
-
-**Savings & shares > Deposit**: cash or bank slips into one account, savings or shares. Each gives
-a receipt.
+After saving, download a receipt for each part. Below the form, **Paid in by hand** lists the last
+30 days of deposits, each with its receipt and, for a super admin, **Delete**.
 
 ### Payroll deductions (each month)
 
@@ -496,7 +494,7 @@ audit report keeps what was deleted, by whom and why.
 
 | What you delete | Where | What goes with it |
 |---|---|---|
-| A savings or shares entry | The member's page > the entry > **Delete** | Its reversal, if any |
+| A savings or shares entry | **Transactions & reversals**, **Paid in by hand** (on Record a payment), or the member's page: the entry > **Delete** | Its reversal, if any |
 | One side of a transfer | Same | The whole transfer, both sides, and the loan repayment it made |
 | A paid withdrawal (or its fee) | Same | The whole withdrawal and its fee, as if never asked for |
 | A fee taken from savings | Same | The money goes back; the fee is owed again |

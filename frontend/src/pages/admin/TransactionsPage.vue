@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PageHeader from '@/components/PageHeader.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
+import { ArrowUturnLeftIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { api, ApiError } from '@/api'
 import { formatMoney, transactionTypeLabel } from '@/money'
 import type { Report } from '@/reports'
@@ -9,9 +9,14 @@ import { useAuth } from '@/stores/auth'
 import { downloadReceiptNo } from '@/receipts'
 import ReportView from '@/components/ReportView.vue'
 import Modal from '@/components/Modal.vue'
+import FixTransaction from './FixTransaction.vue'
+import type { Transaction } from '@/types'
+import { toast } from '@/toast'
 
 interface Tx {
   id: number
+  user_id: number
+  delete_note?: string | null
   value_date: string
   full_name: string
   account_no: string
@@ -82,6 +87,14 @@ const canReverse = (t?: Tx) => !!t && !t.reversed_by && !t.reversal_of && t.type
 const auth = useAuth()
 const receipt = (id: unknown) => downloadReceiptNo('RCT-T' + String(id).padStart(6, '0'), { sacco: auth.sacco, user: auth.user?.full_name ?? null })
 const reversing = ref<Tx | null>(null)
+// The super admin deletes a mistake as if never made (never on their own account)
+const deleting = ref<Tx | null>(null)
+const canDelete = (t?: Tx) => !!t && auth.isSuperAdmin && t.user_id !== auth.user?.id && t.user_id !== auth.user?.linked_member_id
+async function deleted() {
+  deleting.value = null
+  toast('Deleted. The member was not told.')
+  await load()
+}
 const reason = ref('')
 const reverseError = ref('')
 async function reverse() {
@@ -103,7 +116,7 @@ async function reverse() {
 <template>
   <div>
     <PageHeader eyebrow="Administration" title="Transactions &amp; reversals">
-      Every savings and shares entry. A mistake is never deleted: it is reversed with an equal and opposite entry, and the member is told. Transfers are reversed on the Internal transfers page, payroll uploads on Payroll deductions.
+      Every savings and shares entry. Put a mistake right by reversing it (an equal and opposite entry; the member is told), or, as a super admin, delete it as if it was never made (the member is not told). Transfers are reversed on the Internal transfers page, payroll uploads on Payroll deductions.
     </PageHeader>
 
     <ReportView class="mt-5" :report="report" :busy="busy" :error="error">
@@ -128,6 +141,9 @@ async function reverse() {
         <button v-can="'money'" v-if="canReverse(byId(row._id))" type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-100" @click="reversing = byId(row._id)!; reason = ''; reverseError = ''">
           <ArrowUturnLeftIcon class="h-3.5 w-3.5" />Reverse
         </button>
+        <button v-if="canDelete(byId(row._id))" type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50" @click="deleting = byId(row._id)!">
+          <TrashIcon class="h-3.5 w-3.5" />Delete
+        </button>
       </template>
     </ReportView>
     <div v-if="data && data.total > data.per_page" class="mt-3 flex items-center justify-between text-sm">
@@ -137,6 +153,8 @@ async function reverse() {
         <button type="button" class="btn-secondary" :disabled="page * data.per_page >= data.total" @click="page++">Next</button>
       </span>
     </div>
+
+    <FixTransaction v-if="deleting" :transaction="(deleting as unknown as Transaction)" mode="delete" @close="deleting = null; load()" @saved="deleted" />
 
     <Modal v-if="reversing" title="Reverse this entry" @close="reversing = null">
       <form class="space-y-4" @submit.prevent="reverse">
