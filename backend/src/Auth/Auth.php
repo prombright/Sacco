@@ -80,7 +80,7 @@ final class Auth
     }
 
     /**
-     * Office accounts must use two-step login (Setup: office_two_step, on unless turned off). What
+     * Office accounts must use two-step login (Setup: office_two_step, off unless turned on). What
      * counts is the login the person signed in with: their own office login, or, for an office
      * account reached with the round switch, their member login. Returns null when all is well,
      * 'setup' when this office login must turn two-step on now, or 'member' when the person must
@@ -89,7 +89,7 @@ final class Auth
     public static function twoStepMissing(?array $user = null): ?string
     {
         $user ??= self::user();
-        if (!$user || !in_array($user['role'], Roles::OFFICE, true) || \Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes') {
+        if (!$user || !in_array($user['role'], Roles::OFFICE, true) || \Sacco\Support\Settings::get('office_two_step', 'no') !== 'yes') {
             return null;
         }
         if (empty($user['office_via_member'])) {
@@ -103,7 +103,7 @@ final class Auth
     /** Whether a member login may open an office account under the two-step rule */
     public static function memberMayOpenOffice(array $member): bool
     {
-        return \Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes' || !empty($member['totp_enabled_at']);
+        return \Sacco\Support\Settings::get('office_two_step', 'no') !== 'yes' || !empty($member['totp_enabled_at']);
     }
 
     /**

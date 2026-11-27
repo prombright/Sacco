@@ -77,7 +77,7 @@ final class TwoStepController
     /** Office logins, and members who can open an office account, must keep it on (Setup: office_two_step) */
     private static function requiredFor(array $u): bool
     {
-        if (\Sacco\Support\Settings::get('office_two_step', 'yes') !== 'yes') {
+        if (\Sacco\Support\Settings::get('office_two_step', 'no') !== 'yes') {
             return false;
         }
         if (in_array($u['role'], \Sacco\Auth\Roles::OFFICE, true)) {
