@@ -660,6 +660,117 @@ final class LoanController
     }
 
     /**
+     * POST /api/members/{id}/payment (money) - one sum a member paid in (cash, or a bank deposit
+     * the office confirmed) split into savings, shares and a loan repayment (principal and
+     * interest), all recorded together or not at all. The parts must add up to the sum received:
+     * { total, savings?, shares?, loan_id?, loan_principal?, loan_interest?, value_date, reference?,
+     *   narration?, money_account_id? }
+     */
+    public function recordSplit(Request $request): never
+    {
+        $db = Database::tenant();
+        $stmt = $db->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->execute([(int) $request->param('id')]);
+        $user = $stmt->fetch() ?: Response::error('Member not found.', 404);
+        if ($user['role'] !== 'member') {
+            Response::error('This is an office account; record it on the person\'s member account.', 422);
+        }
+        if (Auth::isMe((int) $user['id'])) {
+            Response::error('You can\'t record money on your own account. Ask another admin.', 403);
+        }
+        $part = function (string $key) use ($request): int {
+            $raw = $request->input($key);
+            if ($raw === null || $raw === '') {
+                return 0;
+            }
+            $cents = Money::parse($raw);
+            if ($cents === null || $cents < 0) {
+                Response::error('Enter a valid amount.', 422, [$key => 'Invalid']);
+            }
+            return $cents;
+        };
+        $total = $part('total');
+        $savings = $part('savings');
+        $shares = $part('shares');
+        $principal = $part('loan_principal');
+        $interest = $part('loan_interest');
+        $toLoan = $principal + $interest;
+        $sum = $savings + $shares + $toLoan;
+        if ($sum <= 0) {
+            Response::error('Put an amount against at least one of savings, shares or the loan.', 422);
+        }
+        if ($total <= 0) {
+            Response::error('Enter the amount received (the total on the slip or in cash).', 422, ['total' => 'Required']);
+        }
+        if ($sum !== $total) {
+            Response::error('The parts add up to ' . number_format($sum / 100) . ' but the amount received is ' . number_format($total / 100)
+                . '. Make them match before saving.', 422, ['total' => 'Does not match']);
+        }
+        $valueDate = $this->date($request->string('value_date') ?: date('Y-m-d'), 'value_date');
+        $loan = null;
+        if ($toLoan > 0) {
+            if (!Roles::can(Auth::user(), 'loans')) {
+                Response::error('You can\'t record loan repayments. Ask someone who handles loans.', 403);
+            }
+            $l = $db->prepare("SELECT * FROM loans WHERE id = ? AND user_id = ? AND status = 'active'");
+            $l->execute([(int) $request->input('loan_id'), $user['id']]);
+            $loan = $l->fetch() ?: Response::error('Choose which of the member\'s running loans this repayment is for.', 422, ['loan_id' => 'Required']);
+            if ($valueDate < $loan['disbursed_on']) {
+                Response::error('A repayment can\'t be dated before the loan was paid out.', 422, ['value_date' => 'Too early']);
+            }
+        }
+        $reference = mb_substr($request->string('reference'), 0, 80) ?: null;
+        $narration = mb_substr($request->string('narration'), 0, 255) ?: null;
+        $parts = array_filter([
+            $savings ? 'savings ' . Notify::cents($savings) : null,
+            $shares ? 'shares ' . Notify::cents($shares) : null,
+            $toLoan ? "loan {$loan['loan_no']} " . Notify::cents($toLoan) : null,
+        ]);
+        Approvals::gate($request, [self::class, 'recordSplit'], 'entry', 'money', $total,
+            'Payment of ' . Notify::cents($total) . " from {$user['full_name']}: " . implode(', ', $parts), (int) $user['id']);
+        $moneyAccount = Periods::moneyAccount($request);
+        Periods::check($valueDate);
+
+        try {
+            $result = Database::transaction(function (\PDO $db) use ($user, $savings, $shares, $principal, $interest, $toLoan, $loan, $valueDate, $reference, $narration, $moneyAccount) {
+                $meta = ['value_date' => $valueDate, 'money_account_id' => $moneyAccount, 'reference' => $reference, 'narration' => $narration];
+                $out = ['transactions' => [], 'loan_receipt' => null];
+                foreach (['savings' => $savings, 'shares' => $shares] as $account => $cents) {
+                    if ($cents > 0) {
+                        $out['transactions'][$account] = (int) Ledger::post($db, (int) $user['id'], $account, 'deposit', $cents, $meta)['id'];
+                    }
+                }
+                if ($toLoan > 0) {
+                    // One repayment: the loan takes penalties, then interest, then principal, whatever the split typed
+                    $note = trim(($narration ? "$narration. " : '') . ($interest > 0 ? 'Principal ' . number_format($principal / 100) . ' + interest ' . number_format($interest / 100) : ''));
+                    $out['loan_receipt'] = $this->postPayment($db, $loan, $toLoan, $valueDate, $reference, $note !== '' ? $note : null, $moneyAccount);
+                }
+                return $out;
+            });
+        } catch (LedgerException $e) {
+            Response::error($e->getMessage(), 422);
+        }
+        Audit::log('payment.split_recorded', 'user', (int) $user['id'], [
+            'total' => Money::toDecimal($savings + $shares + $toLoan), 'savings' => Money::toDecimal($savings), 'shares' => Money::toDecimal($shares),
+            'loan' => $loan['loan_no'] ?? null, 'loan_principal' => Money::toDecimal($principal), 'loan_interest' => Money::toDecimal($interest), 'reference' => $reference,
+        ]);
+        $balances = Ledger::balances((int) $user['id']);
+        $lines = [];
+        if ($savings) {
+            $lines[] = Notify::cents($savings) . ' to savings (now ' . Notify::money($balances['savings']) . ')';
+        }
+        if ($shares) {
+            $lines[] = Notify::cents($shares) . ' to shares (now ' . Notify::money($balances['shares']) . ')';
+        }
+        if ($toLoan) {
+            $lines[] = Notify::cents($toLoan) . " to loan {$loan['loan_no']} (still to pay " . Notify::money($result['loan_receipt']['owed_after']) . ')';
+        }
+        Notify::member((int) $user['id'], 'money_in', 'We received ' . Notify::cents($savings + $shares + $toLoan),
+            'Dated ' . date('j M Y', strtotime($valueDate)) . ': ' . implode('; ', $lines) . '.', '/statement');
+        Response::ok(['balances' => $balances] + $result, 201);
+    }
+
+    /**
      * GET /api/loans/{id}/payment-preview?amount=&paid_on= (admin) - what a repayment would do,
      * worked out exactly as recording it would, then undone: how it splits between penalties,
      * interest and principal, what is still owed after it, and the next amount due.
@@ -1017,12 +1128,17 @@ final class LoanController
     public function searchMembers(Request $request): never
     {
         $q = $request->string('q');
+        $db = Database::tenant();
+        // For a guarantor picker: who can't be asked, and why (never anyone's amounts)
+        $present = $request->string('for') === 'guarantee'
+            ? fn ($m) => ['id' => (int) $m['id'], 'full_name' => $m['full_name'], 'account_no' => $m['account_no'], 'unavailable' => self::cannotGuarantee($db, (int) $m['id'])]
+            : fn ($m) => ['id' => (int) $m['id'], 'full_name' => $m['full_name'], 'account_no' => $m['account_no']];
         if ($request->string('all') === '1') {
-            $stmt = Database::tenant()->prepare(
+            $stmt = $db->prepare(
                 "SELECT id, full_name, account_no FROM users WHERE status = 'active' AND role = 'member' AND id <> ? ORDER BY full_name LIMIT 2000"
             );
             $stmt->execute([Auth::id()]);
-            Response::ok(['members' => array_map(fn ($m) => ['id' => (int) $m['id'], 'full_name' => $m['full_name'], 'account_no' => $m['account_no']], $stmt->fetchAll())]);
+            Response::ok(['members' => array_map($present, $stmt->fetchAll())]);
         }
         if (mb_strlen($q) < 2) {
             Response::ok(['members' => []]);
@@ -1033,7 +1149,23 @@ final class LoanController
              ORDER BY full_name LIMIT 10"
         );
         $stmt->execute([Auth::id(), "%$q%", "%$q%", "%$q%"]);
-        Response::ok(['members' => array_map(fn ($m) => ['id' => (int) $m['id'], 'full_name' => $m['full_name'], 'account_no' => $m['account_no']], $stmt->fetchAll())]);
+        Response::ok(['members' => array_map($present, $stmt->fetchAll())]);
+    }
+
+    /**
+     * Why this member can't be asked to guarantee now, or null: nothing of their savings is free
+     * (all already guaranteed, or held for their own loan or a withdrawal). Asking them would send
+     * a request they couldn't agree to.
+     */
+    public static function cannotGuarantee(\PDO $db, int $userId): ?string
+    {
+        if (Savings::free($db, $userId) > 0) {
+            return null;
+        }
+        $pledges = Loans::pledges($db, $userId);
+        return array_sum(array_column($pledges, 'held')) > 0
+            ? 'Already guaranteed all their savings.'
+            : 'No savings free to guarantee.';
     }
 
     // ----------------------------------------------------------------------
@@ -1341,6 +1473,10 @@ final class LoanController
             }
             if ($wait = Loans::guarantorWaitReason($db, $userId, $name)) {
                 $errors['guarantors'] = $wait;
+                continue;
+            }
+            if ($full = self::cannotGuarantee($db, $userId)) {
+                $errors['guarantors'] = "$name: $full Choose someone else.";
                 continue;
             }
             if ($amount === null || $amount <= 0) {

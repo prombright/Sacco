@@ -82,6 +82,7 @@ const router = createRouter({
         { path: 'office/settings', name: 'section-admin', component: () => import('@/pages/admin/SectionPage.vue'), meta: { admin: true, title: 'Settings' } },
         { path: 'admin/membership-fees', name: 'membership-fees', component: () => import('@/pages/admin/MembershipFeesPage.vue'), meta: { admin: true, title: 'Membership fees' } },
         // Members' money
+        { path: 'admin/record-payment', name: 'record-payment', component: () => import('@/pages/admin/RecordPaymentPage.vue'), meta: { admin: true, title: 'Record a payment' } },
         { path: 'admin/deposit', name: 'deposit', component: () => import('@/pages/admin/DepositPage.vue'), meta: { admin: true, title: 'Deposit' } },
         { path: 'admin/transfers', name: 'transfers', component: () => import('@/pages/admin/TransfersPage.vue'), meta: { admin: true, title: 'Internal transfers' } },
         { path: 'admin/sign-in-slips', name: 'sign-in-slips', component: () => import('@/pages/admin/SignInSlipsPage.vue'), meta: { admin: true, title: 'Sign-in slips' } },

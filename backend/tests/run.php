@@ -477,6 +477,27 @@ Guarantors: one is enough when they cover it; less means asking someone else for
         $err = $erase(fn ($e) => $e->transaction((int) $feeTx['id']));
         check('Deleting a fee taken from savings puts the money back, and the fee is owed again', $err === null && $bal($fm) === 10_000_000
             && $db->query("SELECT status FROM membership_fees WHERE user_id = $fm")->fetchColumn() === 'unpaid', (string) $err);
+
+        echo "\nWhat a loan holds, and who can still guarantee\n";
+        $hp = (int) $db->query('SELECT id FROM loan_products ORDER BY id LIMIT 1')->fetchColumn();
+        $ho = $member('Hold Test', '941');
+        $post($ho, 'savings', 'deposit', 2_000_000);
+        // A 1,000,000 loan covered by savings (self cover 1,000,000) at 2x: only 500,000 is held
+        $db->prepare("INSERT INTO loans (user_id, product_id, amount, self_cover, months, interest_rate_monthly, interest_method, purpose, status, loan_no)
+                      VALUES (?, ?, 1000000, 1000000, 10, '1.00', 'reducing_balance', 'Test', 'pending_approval', 'LH001')")->execute([$ho, $hp ?: null]);
+        check('A 1,000,000 loan holds 500,000 of the savings of the borrower (half, at 2x)', Loans::heldForOwnLoans($db, $ho) === 50_000_000, ugx(Loans::heldForOwnLoans($db, $ho)));
+        check('...so with 2,000,000 saved, 1,500,000 is free to guarantee', Savings::free($db, $ho) === 150_000_000, ugx(Savings::free($db, $ho)));
+        check('...and they can be asked to guarantee', \Sacco\Controllers\LoanController::cannotGuarantee($db, $ho) === null);
+        // They guarantee all of the 1,500,000 for a colleague
+        $col = $member('Colleague Test', '942');
+        $db->prepare("INSERT INTO loans (user_id, product_id, amount, self_cover, months, interest_rate_monthly, interest_method, purpose, status, loan_no)
+                      VALUES (?, ?, 3000000, 0, 10, '1.00', 'reducing_balance', 'Test', 'pending_approval', 'LH002')")->execute([$col, $hp ?: null]);
+        $colLoan = (int) $db->lastInsertId();
+        $limitBefore = Loans::eligibility($ho)['limit'];
+        $db->prepare("INSERT INTO loan_guarantors (loan_id, guarantor_id, amount, requested_amount, status) VALUES (?, ?, 1500000, 1500000, 'accepted')")->execute([$colLoan, $ho]);
+        check('Once all their free savings are guaranteed, nothing is free', Savings::free($db, $ho) === 0, ugx(Savings::free($db, $ho)));
+        check('...they are shown as having guaranteed all their savings, so nobody can ask them', \Sacco\Controllers\LoanController::cannotGuarantee($db, $ho) === 'Already guaranteed all their savings.');
+        check('...but guaranteeing never cuts how much they may borrow', Loans::eligibility($ho)['limit'] === $limitBefore, ugx($limitBefore) . ' vs ' . ugx(Loans::eligibility($ho)['limit']));
     });
 } catch (\Throwable $e) {
     $failed[] = 'Unexpected error';

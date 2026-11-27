@@ -452,7 +452,7 @@ async function submit() {
           <p v-if="guarantors.length" class="text-sm font-medium text-amber-800">
             {{ formatMoney(String(Math.max(0, coverNeeded - covered))) }} still needs a guarantor: add another colleague for it.
           </p>
-          <MemberPicker :exclude="guarantors.map((g) => g.id)" :placeholder="guarantors.length ? 'Add another guarantor' : 'Type a name, or tap to pick'" @pick="addGuarantor" />
+          <MemberPicker for-guarantee :exclude="guarantors.map((g) => g.id)" :placeholder="guarantors.length ? 'Add another guarantor' : 'Type a name, or tap to pick'" @pick="addGuarantor" />
         </template>
 
         <div v-if="amountNumber > 0" class="rounded-xl bg-gray-50 p-3 text-sm">

@@ -130,6 +130,7 @@ export const sections: Section[] = [
     tone: 'from-emerald-500 to-emerald-700',
     intro: 'Money coming in and going out of members\' accounts.',
     items: [
+      { name: 'record-payment', label: 'Record a payment', description: 'One sum paid in, split into savings, shares and a loan, with a running total', icon: CalculatorIcon, needs: 'money' },
       { name: 'deposit', label: 'Deposit', description: 'Cash or bank slips into savings or shares', icon: BanknotesIcon, needs: 'money', figure: (s) => `${formatMoney(s.deposits_month)} in ${month}` },
       { name: 'savings-interest', label: 'Savings interest', description: 'Interest held for members; pay it in cash or into savings', icon: ReceiptPercentIcon },
       { name: 'payroll', label: 'Payroll deductions', description: 'Upload the month\'s payroll file', icon: ArrowUpTrayIcon, also: ['payroll-batch'], figure: (s) => (s.last_payroll ? `Last: ${new Date(s.last_payroll + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}` : 'None posted yet') },

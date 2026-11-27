@@ -1,1 +1,0 @@
-import{m as u}from"./index-Bh4ihQad.js";const t=u([]);let a=1;function n(e,s="success",o=4e3){const i=a++;t.value=[...t.value.slice(-2),{id:i,text:e,kind:s}],setTimeout(()=>c(i),o)}function c(e){t.value=t.value.filter(s=>s.id!==e)}export{c as dismiss,n as toast,t as toasts};

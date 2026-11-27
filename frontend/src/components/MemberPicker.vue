@@ -9,7 +9,9 @@ import type { PickedMember } from '@/types'
  * the whole list, A to Z, and tap one. Typing narrows the list.
  */
 
-const props = defineProps<{ exclude?: number[]; placeholder?: string }>()
+const props = defineProps<{ exclude?: number[]; placeholder?: string; forGuarantee?: boolean }>()
+// A guarantor picker greys out members who can't be asked, with why, so no request goes to them
+const extra = computed(() => (props.forGuarantee ? { for: 'guarantee' } : {}))
 const emit = defineEmits<{ pick: [member: PickedMember] }>()
 
 const q = ref('')
@@ -27,7 +29,7 @@ async function loadAll() {
   if (all.value || loadingAll.value) return
   loadingAll.value = true
   try {
-    all.value = (await api.get<{ members: PickedMember[] }>('/members/search', { all: '1' })).members
+    all.value = (await api.get<{ members: PickedMember[] }>('/members/search', { all: '1', ...extra.value })).members
   } catch {
     all.value = []
   } finally {
@@ -43,7 +45,7 @@ watch(q, (value) => {
   if (value.trim().length < 2) return
   timer = setTimeout(async () => {
     try {
-      found.value = (await api.get<{ members: PickedMember[] }>('/members/search', { q: value.trim() })).members
+      found.value = (await api.get<{ members: PickedMember[] }>('/members/search', { q: value.trim(), ...extra.value })).members
     } catch {
       found.value = []
     }
@@ -101,6 +103,7 @@ function close() {
 }
 
 function pick(m: PickedMember) {
+  if (m.unavailable) return
   emit('pick', m)
   q.value = ''
   found.value = []
@@ -118,7 +121,7 @@ function move(step: number) {
 
 function choose() {
   const m = results.value[active.value] ?? (results.value.length === 1 ? results.value[0] : undefined)
-  if (m) pick(m)
+  if (m && !m.unavailable) pick(m)
 }
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
@@ -167,11 +170,16 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
           <button
             type="button"
             class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm"
-            :class="i === active ? 'bg-gray-100' : 'hover:bg-gray-100'"
+            :class="m.unavailable ? 'cursor-not-allowed opacity-55' : i === active ? 'bg-gray-100' : 'hover:bg-gray-100'"
+            :aria-disabled="m.unavailable ? 'true' : undefined"
+            :title="m.unavailable ?? undefined"
             @mousedown.prevent="pick(m)"
           >
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy-50 text-xs font-semibold text-navy-800" aria-hidden="true">{{ initials(m.full_name) }}</span>
-            <span class="min-w-0 flex-1 truncate">{{ m.full_name }}</span>
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold" :class="m.unavailable ? 'bg-gray-100 text-gray-500' : 'bg-navy-50 text-navy-800'" aria-hidden="true">{{ initials(m.full_name) }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate" :class="m.unavailable ? 'text-gray-500' : ''">{{ m.full_name }}</span>
+              <span v-if="m.unavailable" class="block text-xs text-gray-500">{{ m.unavailable }} Can't be asked.</span>
+            </span>
             <span class="shrink-0 font-mono text-xs text-gray-500">{{ m.account_no }}</span>
           </button>
         </li>

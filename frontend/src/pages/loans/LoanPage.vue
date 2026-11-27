@@ -976,6 +976,7 @@ async function loanForm() {
         <p class="text-sm text-gray-700">Choose a member to take over {{ replacing.full_name }}'s guarantee of {{ formatMoney(replacing.amount) }}. They are asked first; {{ replacing.full_name }} is released once they agree.</p>
         <div v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ formError }}</div>
         <MemberPicker
+          for-guarantee
           v-if="!newGuarantor"
           :exclude="[loan.user_id, ...(loan.guarantors ?? []).map((g) => g.guarantor_id)]"
           @pick="newGuarantor = { ...$event, amount: replacing!.amount }"
@@ -1058,6 +1059,7 @@ async function loanForm() {
         <div>
           <p class="label">Guarantor</p>
           <MemberPicker
+            for-guarantee
             v-if="!newGuarantor"
             :exclude="[loan.user_id, ...(loan.guarantors ?? []).filter((g) => g.status === 'accepted').map((g) => g.guarantor_id)]"
             @pick="newGuarantor = { ...$event, amount: form.amount }"
@@ -1091,6 +1093,7 @@ async function loanForm() {
           Still to be guaranteed: <span class="font-semibold tabular-nums">{{ formatMoney(loan.guarantee_shortfall.unasked) }}</span>. Choose a member to ask for it.
         </p>
         <MemberPicker
+          for-guarantee
           v-if="!newGuarantor"
           :exclude="(loan.guarantors ?? []).filter((g) => g.status !== 'declined').map((g) => g.guarantor_id)"
           @pick="newGuarantor = { ...$event, amount: String(Math.round(Number(Number(loan.guarantee_shortfall?.unasked) > 0 ? loan.guarantee_shortfall!.unasked : loan.guarantee_shortfall?.amount ?? 0)) || '') }"

@@ -303,6 +303,8 @@ export interface PickedMember {
   id: number
   full_name: string
   account_no: string | null
+  /** In a guarantor picker: why they can't be asked (e.g. already guaranteed all their savings) */
+  unavailable?: string | null
 }
 
 /** How well a member repays, from their last 12 instalments that fell due */

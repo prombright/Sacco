@@ -277,21 +277,26 @@ final class Loans
     }
 
     /**
-     * Savings standing behind the member's own loans: the part their savings covered when they
-     * applied, held while the loan runs and less as it is repaid. (Loans from the old system have
+     * Savings standing behind the member's own loans: the loan over the savings multiplier (half of
+     * it at 2x), at most the part their savings covered when they applied, held while the loan runs
+     * and less as it is repaid. (Loans from the old system have
      * none, so their borrowers' savings aren't suddenly frozen.)
      */
     public static function heldForOwnLoans(PDO $db, int $userId): int
     {
         $stmt = $db->prepare(
-            "SELECT l.status, l.amount, l.self_cover,
+            "SELECT l.status, l.amount, l.self_cover, l.product_id,
                     (SELECT COALESCE(SUM(i.principal - i.principal_paid), 0) FROM loan_installments i WHERE i.loan_id = l.id) AS principal_left
              FROM loans l WHERE l.user_id = ? AND l.self_cover > 0 AND l.status IN ('" . implode("','", self::OPEN) . "')"
         );
         $stmt->execute([$userId]);
         $held = 0;
         foreach ($stmt->fetchAll() as $l) {
-            $cover = Money::fromDecimal($l['self_cover']);
+            // A loan stands on savings of its size over the multiplier (1,000,000 at 2x needs 500,000),
+            // so only that much is held, never more than the savings that covered it
+            $multiplier = (int) Money::parse(self::productRules($db, $l['product_id'] ? (int) $l['product_id'] : null)['savings_multiplier']);
+            $needs = $multiplier > 0 ? (int) (ceil(Money::fromDecimal($l['amount']) * 100 / $multiplier / LoanMath::UNIT) * LoanMath::UNIT) : Money::fromDecimal($l['amount']);
+            $cover = min(Money::fromDecimal($l['self_cover']), $needs);
             if ($l['status'] === 'active') {
                 $loan = Money::fromDecimal($l['amount']);
                 $cover = $loan > 0 ? (int) (ceil($cover * min(1, max(0, Money::fromDecimal($l['principal_left']) / $loan)) / LoanMath::UNIT) * LoanMath::UNIT) : 0;

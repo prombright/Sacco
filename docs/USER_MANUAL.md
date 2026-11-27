@@ -108,7 +108,11 @@ Your **dashboard** shows:
 
 - you **guarantee** a colleague's loan (held until they repay; it gets smaller with each
   repayment), or
-- your own savings stand behind **your own loan**.
+- your own savings stand behind **your own loan**: half the loan (a 1,000,000 loan holds
+  500,000), never more than your savings, and less as you repay.
+
+For example, with 2,000,000 saved and a 1,000,000 loan, 500,000 is held and 1,500,000 is still free
+to guarantee colleagues. Guaranteeing never lowers how much you can borrow.
 
 Tap the held amount on your dashboard, or open **Guarantees**, to see exactly who it is held for.
 
@@ -143,6 +147,8 @@ savings after taking off what you owe. Your dashboard shows the figure under **B
    - if the loan is **within your savings**, there is no guarantor step at all;
    - otherwise choose a colleague. **One guarantor is enough** if they can cover the whole part
      needed.
+   - A colleague who has **already guaranteed all their savings** shows greyed out with that note
+     and can't be chosen, so no request goes to them.
 5. Send the application.
 
 ### After you apply
@@ -417,9 +423,26 @@ with no money history.)
 
 ## B5. Money in and out
 
+### Record a payment (one sum, split)
+
+When a member pays in one sum (cash, or a bank deposit you have confirmed) that goes to several
+places, use **Savings & shares > Record a payment**:
+
+1. Choose the member. Their savings, shares and what each running loan still owes are shown.
+2. Type the **amount received** (the total on the bank slip, or the cash counted).
+3. Tick each place the money goes and type its amount: **Savings**, **Shares**, **Loan repayment**,
+   **Loan interest**. The figure beside each line is the **total so far**.
+4. For a loan, choose which loan. Repayment and interest go to the loan together as one payment;
+   the loan takes any penalty first, then the interest due, then the rest off what is owed.
+5. The panel on the right shows **Total of the parts** against **Amount received**, and how much is
+   still to place or too much. **It saves only when they match.**
+6. Add the date, where it was received, and the slip number, then **Record the payment**.
+
+Everything is saved together or not at all, and the member gets one message listing each part.
+
 ### Deposits
 
-**Savings & shares > Deposit**: cash or bank slips into a member's savings or shares. Each gives
+**Savings & shares > Deposit**: cash or bank slips into one account, savings or shares. Each gives
 a receipt.
 
 ### Payroll deductions (each month)

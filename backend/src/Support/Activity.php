@@ -35,6 +35,7 @@ final class Activity
             'loan.payment_recorded' => "recorded a loan repayment of {$amount('amount')}",
             'loan.payment_reversed' => 'reversed a loan repayment',
             'loan.payment_deleted' => 'deleted a loan repayment made by mistake (the member was not told)',
+            'payment.split_recorded' => 'recorded a payment split into savings, shares and a loan',
             'loan.deleted' => 'deleted a loan made by mistake (the member was not told)',
             'loan.settled_early' => "recorded a loan paid off early ({$amount('amount')})",
             'loan.penalties_charged' => 'charged late-payment penalties on ' . ($d['count'] ?? 0) . ' loans',

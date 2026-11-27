@@ -100,6 +100,8 @@ $router->post('/api/approvals/{id}/cancel', [\Sacco\Controllers\ApprovalControll
 $router->post('/api/members/{id}/slow-payer', [TransactionController::class, 'markSlowPayer'], $edit('loans'));
 $router->get('/api/members/{id}/transactions', [TransactionController::class, 'memberTransactions'], $admins);
 $router->post('/api/members/{id}/transactions', [TransactionController::class, 'store'], $edit('money'));
+// One sum paid in, split into savings, shares and a loan repayment (the parts must add up to it)
+$router->post('/api/members/{id}/payment', [LoanController::class, 'recordSplit'], $edit('money'));
 $router->post('/api/transactions/{id}/reverse', [TransactionController::class, 'reverse'], $edit('money'));
 $router->get('/api/savings-interest', [\Sacco\Controllers\SavingsInterestController::class, 'index'], $admins);
 $router->post('/api/savings-interest/pay', [\Sacco\Controllers\SavingsInterestController::class, 'pay'], ['roles' => [Roles::SUPER_ADMIN]]);

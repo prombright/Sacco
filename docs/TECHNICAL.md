@@ -493,6 +493,12 @@ The two accounts are `savings` and `shares`.
 | Adjustment, opening balance | Corrections and balances brought in at go-live |
 | Dividend, profit share, savings interest payout | From the earnings runs (section 8.7) |
 
+**One sum split** (`LoanController::recordSplit`, `POST /api/members/{id}/payment`, page
+"Record a payment"). A sum a member paid in is split into savings and shares deposits and one loan
+repayment (principal + interest typed separately, posted as one payment the engine splits as
+usual). The parts must equal `total` or nothing is saved; all parts go in one transaction, gated by
+`approval_limit` on the total; the member gets one message. A loan part needs the loans right.
+
 **Correcting a mistake.** There are four ways:
 
 - **Reverse.** A new opposite entry. Both stay visible.
@@ -604,7 +610,15 @@ limit = to_clear + multiplier × slow_payer_percent × max(0, savings − owed)
 #### Guarantors
 
 - Guarantors cover only the part of the loan that the borrower's own free savings do not cover
-  (`Loans::coverNeeded`). That part of the borrower's savings is held behind their own loan.
+  (`Loans::coverNeeded`, on `self_cover` = min(loan, free savings) at application).
+- What is **held** behind the borrower's own loan (`Loans::heldForOwnLoans`) is the loan over the
+  product's savings multiplier (half at 2x: a 1,000,000 loan holds 500,000), at most `self_cover`,
+  shrinking as the principal is repaid. So 2,000,000 saved with a 1,000,000 loan leaves 1,500,000
+  free to guarantee. Pledges never reduce the borrowing limit (`Loans::eligibility`).
+- A member with no free savings can't be asked to guarantee (`LoanController::cannotGuarantee`):
+  `GET /api/members/search?for=guarantee` flags them (`unavailable`, never amounts) and the
+  picker greys them out; the shared guarantor check refuses them on apply, add, replace and paper
+  guarantees.
 - A loan no bigger than the borrower's savings needs no guarantor. Otherwise at least one is
   needed.
 - A loan within the member's own savings has **no guarantors at all**: the application skips the
