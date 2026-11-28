@@ -65,7 +65,16 @@ async function toggleEmail(e: Event) {
     savingMsg.value = false
   }
 }
-api.get<{ email: string | null; email_alerts: boolean }>('/me/message-settings').then((s) => (msgSettings.value = s)).catch(() => {})
+function loadMsgSettings() {
+  api.get<{ email: string | null; email_alerts: boolean }>('/me/message-settings').then((s) => (msgSettings.value = s)).catch(() => {})
+}
+loadMsgSettings()
+
+// When they edit their own contact details, refresh the page's copy and the email-by-messages card
+function onProfileUpdated(u: User) {
+  user.value = u
+  loadMsgSettings()
+}
 
 // The profile photo
 const photoBusy = ref(false)
@@ -148,7 +157,7 @@ onMounted(async () => {
     </div>
 
     <div v-if="user" class="mt-6 grid gap-6 lg:grid-cols-2">
-      <MemberDetails :user="user" />
+      <MemberDetails :user="user" editable @updated="onProfileUpdated" />
       <NextOfKinEditor :people="kin" save-url="/me/next-of-kin" @saved="kin = $event" />
     </div>
     <section class="card mt-6 p-5">
@@ -162,7 +171,7 @@ onMounted(async () => {
               <input type="checkbox" class="mt-0.5 accent-brand" :checked="msgSettings.email_alerts" :disabled="savingMsg" @change="toggleEmail" />
               <span>Also send each one to <span class="font-medium">{{ msgSettings.email }}</span></span>
             </label>
-            <p v-else class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">There's no email on your account. Ask the SACCO office to add one, to get your messages by email and to reset your password yourself.</p>
+            <p v-else class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">There's no email on your account. Add one under <span class="font-medium">Details → Edit my contact details</span> above, to get your messages by email and to reset your password yourself.</p>
           </template>
         </div>
       </div>

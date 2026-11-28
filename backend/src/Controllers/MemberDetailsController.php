@@ -26,6 +26,45 @@ final class MemberDetailsController
         Response::ok(['user' => AuthController::present($user), 'next_of_kin' => $this->kin((int) $user['id'])]);
     }
 
+    /**
+     * PATCH /api/me/profile { email, phone, address } - a member corrects their own contact
+     * details. Only these three: name, ID and the like still go through the office.
+     */
+    public function updateMine(Request $request): never
+    {
+        $user = Auth::user();
+        $id = (int) $user['id'];
+        $db = Database::tenant();
+
+        $emailRaw = trim((string) $request->input('email', ''));
+        $email = $emailRaw === '' ? null : mb_strtolower($emailRaw);
+        if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Response::error("That email address doesn't look right.", 422);
+        }
+        // They log in with their email when they have no employee number, so it can't be emptied.
+        if ($email === null && ($user['employee_no'] ?? null) === null && empty($user['office_via_member'])) {
+            Response::error("You log in with your email, so it can't be removed - change it instead, or ask the office.", 422);
+        }
+        if ($email !== null) {
+            // Not another member's email, and not anyone's employee-number login (which would clash at login).
+            $clash = $db->prepare('SELECT 1 FROM users WHERE (email = ? OR employee_no = ?) AND id <> ? LIMIT 1');
+            $clash->execute([$email, $email, $id]);
+            if ($clash->fetchColumn()) {
+                Response::error('That email is already in use. If it is really yours, tell the office.', 422);
+            }
+        }
+
+        $phone = mb_substr(trim((string) $request->input('phone', '')), 0, 30) ?: null;
+        $address = mb_substr(trim((string) $request->input('address', '')), 0, 190) ?: null;
+
+        $db->prepare('UPDATE users SET email = ?, phone = ?, address = ? WHERE id = ?')->execute([$email, $phone, $address, $id]);
+        Audit::log('profile.self_updated', 'user', $id, ['email_set' => $email !== null, 'phone_set' => $phone !== null]);
+
+        $stmt = $db->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->execute([$id]);
+        Response::ok(['user' => AuthController::present($stmt->fetch())]);
+    }
+
     /** GET /api/members/{id}/next-of-kin (admin) */
     public function index(Request $request): never
     {

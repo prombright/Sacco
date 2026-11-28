@@ -222,6 +222,7 @@ $router->post('/api/loan-charges/{id}/waive', [LoanController::class, 'waiveChar
 
 // Member details: next of kin, own profile, leaving the SACCO
 $router->get('/api/me/profile', [MemberDetailsController::class, 'myProfile'], $members);
+$router->patch('/api/me/profile', [MemberDetailsController::class, 'updateMine'], $members);
 $router->post('/api/me/next-of-kin', [MemberDetailsController::class, 'save'], $members);
 $router->get('/api/members/{id}/next-of-kin', [MemberDetailsController::class, 'index'], $admins);
 $router->post('/api/members/{id}/next-of-kin', [MemberDetailsController::class, 'save'], $edit('members'));
