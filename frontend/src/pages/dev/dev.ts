@@ -19,6 +19,7 @@ export interface Waiting {
 }
 
 export interface SaccoStats {
+  online: number
   members: number
   office_accounts: number
   savings: string
@@ -34,6 +35,28 @@ export interface SaccoStats {
   funds: { month: string; value: string }[]
 }
 
+/** Someone active in the last few minutes */
+export interface OnlinePerson {
+  id: number
+  full_name: string
+  role: string
+  role_label: string
+  account_no: string | null
+  last_seen_at: string
+  /** Only on the all-SACCOs list */
+  sacco?: string
+  sacco_id?: number
+}
+
+/** A successful sign-in: who, when, from where */
+export interface SignIn {
+  full_name: string
+  role: string
+  ip: string | null
+  user_agent: string | null
+  created_at: string
+}
+
 export interface PortalLogRow {
   developer: string
   sacco: string | null
@@ -42,6 +65,12 @@ export interface PortalLogRow {
   details: string
   ip: string | null
   at: string
+}
+
+/** Active within the last 5 minutes counts as online now (matches the server's window) */
+export function isOnline(at: string | null) {
+  if (!at) return false
+  return Date.now() - new Date(at.replace(' ', 'T')).getTime() < 5 * 60000
 }
 
 export function ago(at: string | null) {

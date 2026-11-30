@@ -19,7 +19,7 @@ import type { LoanStatus } from '@/types'
 import { useTheme } from '@/stores/theme'
 import MonthChart from '@/components/MonthChart.vue'
 import Modal from '@/components/Modal.vue'
-import { ago, type DevSacco, type PortalLogRow, type SaccoStats } from './dev'
+import { ago, isOnline, type DevSacco, type OnlinePerson, type PortalLogRow, type SaccoStats, type SignIn } from './dev'
 
 interface OfficeAccount {
   id: number
@@ -31,6 +31,7 @@ interface OfficeAccount {
   status: string
   must_change_password: boolean
   last_login_at: string | null
+  last_seen_at: string | null
   /** A member's office access (they log in as themselves), not a login of its own */
   via_member: boolean
   /** The main super admin: a login of its own, not a member; hidden from the rest of the office */
@@ -41,6 +42,8 @@ interface Detail {
   sacco: DevSacco & { db_name: string }
   stats: SaccoStats
   office: OfficeAccount[]
+  online: OnlinePerson[]
+  sign_ins: SignIn[]
   rules: { key: string; label: string; value: string; updated_at: string | null }[]
   loans_by_status: Partial<Record<LoanStatus, { count: number; amount: string }>>
   failed_sign_ins: { login: string; reason: string | null; ip: string | null; created_at: string }[]
@@ -56,6 +59,7 @@ interface MemberRow {
   role: string
   status: string
   last_login_at: string | null
+  last_seen_at: string | null
   savings: string | null
   shares: string | null
   active_loans: number
@@ -81,6 +85,14 @@ const data = ref<Detail | null>(null)
 const error = ref('')
 const money = (v: number) => formatMoney(String(v))
 
+/** A short, readable device label from a browser's user-agent string */
+function device(ua: string | null): string {
+  if (!ua) return 'Unknown device'
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iOS/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS X|Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : ''
+  const br = /Edg/i.test(ua) ? 'Edge' : /OPR|Opera/i.test(ua) ? 'Opera' : /Chrome/i.test(ua) ? 'Chrome' : /Firefox/i.test(ua) ? 'Firefox' : /Safari/i.test(ua) ? 'Safari' : ''
+  return [br, os].filter(Boolean).join(' · ') || 'Browser'
+}
+
 async function load() {
   try {
     data.value = await api.get<Detail>(`/dev/saccos/${id.value}`)
@@ -94,6 +106,7 @@ const tabs = [
   { key: 'overview', label: 'Overview' },
   { key: 'members', label: 'Members' },
   { key: 'office', label: 'Office accounts' },
+  { key: 'signins', label: 'Sign-ins' },
   { key: 'activity', label: 'Everything that happened' },
   { key: 'rules', label: 'Rules' },
   { key: 'details', label: 'Details & look' },
@@ -343,7 +356,9 @@ const waitingList = computed(() => {
           <div class="card p-5">
             <p class="eyebrow">People</p>
             <p class="figure mt-2 text-2xl">{{ data.stats.members }}</p>
-            <p class="mt-1 text-xs text-gray-500">members · {{ data.stats.office_accounts }} office · {{ data.stats.signed_in_30_days }} logged in this month</p>
+            <p class="mt-1 text-xs text-gray-500">
+              <span v-if="data.stats.online" class="font-semibold text-emerald-700">{{ data.stats.online }} online now</span><span v-if="data.stats.online"> · </span>{{ data.stats.office_accounts }} office · {{ data.stats.signed_in_30_days }} logged in this month
+            </p>
           </div>
         </div>
         <div class="grid gap-4 xl:grid-cols-3">
@@ -396,7 +411,7 @@ const waitingList = computed(() => {
         <div class="card mt-4 overflow-x-auto">
           <table v-stack class="w-full min-w-[840px] text-sm">
             <thead class="border-b border-line text-left text-xs uppercase tracking-wider text-gray-500">
-              <tr><th class="px-4 py-3 font-semibold">Name</th><th class="px-4 py-3 font-semibold">Account</th><th class="px-4 py-3 text-right font-semibold">Savings</th><th class="px-4 py-3 text-right font-semibold">Shares</th><th class="px-4 py-3 text-right font-semibold">Loans</th><th class="px-4 py-3 font-semibold">Last logged in</th><th class="px-4 py-3 font-semibold">Office rights</th></tr>
+              <tr><th class="px-4 py-3 font-semibold">Name</th><th class="px-4 py-3 font-semibold">Account</th><th class="px-4 py-3 text-right font-semibold">Savings</th><th class="px-4 py-3 text-right font-semibold">Shares</th><th class="px-4 py-3 text-right font-semibold">Loans</th><th class="px-4 py-3 font-semibold">Last seen</th><th class="px-4 py-3 font-semibold">Office rights</th></tr>
             </thead>
             <tbody class="divide-y divide-line">
               <tr v-for="m in members?.members ?? []" :key="m.id">
@@ -408,7 +423,10 @@ const waitingList = computed(() => {
                 <td class="px-4 py-3 text-right tabular-nums">{{ m.savings ? formatMoney(m.savings) : '—' }}</td>
                 <td class="px-4 py-3 text-right tabular-nums">{{ m.shares ? formatMoney(m.shares) : '—' }}</td>
                 <td class="px-4 py-3 text-right tabular-nums">{{ m.active_loans || '—' }}</td>
-                <td class="px-4 py-3 text-gray-600">{{ ago(m.last_login_at) }}</td>
+                <td class="px-4 py-3">
+                  <span v-if="isOnline(m.last_seen_at)" class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />Online now</span>
+                  <span v-else class="text-gray-600">{{ ago(m.last_seen_at || m.last_login_at) }}</span>
+                </td>
                 <td class="px-4 py-3">
                   <select v-if="m.role === 'member'" class="input py-1.5 text-sm" :value="m.office_role ?? 'member'" :aria-label="`Office rights for ${m.full_name}`" @change="pickRole(m, $event)">
                     <option value="member">None (member)</option>
@@ -448,7 +466,9 @@ const waitingList = computed(() => {
                 A member's office access: logs in with their member login{{ u.linked_member ? ` (${u.linked_member.account_no})` : '' }} · {{ u.status === 'active' ? 'active' : 'taken away' }}
               </p>
               <p v-else class="text-sm text-gray-500">
-                {{ u.email || u.employee_no }} · {{ u.status === 'active' ? (u.must_change_password ? 'yet to log in' : 'last logged in ' + ago(u.last_login_at)) : 'suspended' }}
+                {{ u.email || u.employee_no }} ·
+                <span v-if="u.status === 'active' && isOnline(u.last_seen_at)" class="inline-flex items-center gap-1 font-semibold text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />online now</span>
+                <template v-else>{{ u.status === 'active' ? (u.must_change_password ? 'yet to log in' : 'last logged in ' + ago(u.last_login_at)) : 'suspended' }}</template>
               </p>
               <p v-if="!u.via_member && u.linked_member" class="mt-1 text-sm">
                 Linked to member <span class="font-medium">{{ u.linked_member.full_name }}</span> <span class="font-mono text-xs text-gray-500">{{ u.linked_member.account_no }}</span>
@@ -478,6 +498,57 @@ const waitingList = computed(() => {
             </template>
           </div>
           <p v-if="!data.office.length" class="p-6 text-center text-sm text-gray-500">No office accounts.</p>
+        </div>
+      </section>
+
+      <!-- Sign-ins & presence -->
+      <section v-else-if="tab === 'signins'" class="mt-6 space-y-4">
+        <div class="card p-5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="flex items-center gap-2 font-semibold">
+              <span class="relative flex h-2.5 w-2.5" aria-hidden="true"><span v-if="data.online.length" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="data.online.length ? 'bg-emerald-500' : 'bg-gray-300'" /></span>
+              Online now
+            </h2>
+            <span class="text-sm text-gray-500">{{ data.online.length }} active in the last 5 minutes</span>
+          </div>
+          <ul v-if="data.online.length" class="mt-4 flex flex-wrap gap-2">
+            <li v-for="p in data.online" :key="p.id" class="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 text-sm">
+              <span class="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-navy-50 text-xs font-bold text-navy-800">
+                {{ p.full_name.split(' ').map((w) => w[0]).slice(0, 2).join('') }}
+                <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-emerald-500" aria-hidden="true" />
+              </span>
+              <span><span class="font-medium">{{ p.full_name }}</span> <span class="text-xs text-gray-500">{{ p.role_label }}</span></span>
+            </li>
+          </ul>
+          <p v-else class="mt-3 text-sm text-gray-500">Nobody is online right now.</p>
+        </div>
+
+        <div class="grid gap-4 xl:grid-cols-2">
+          <div class="card p-5">
+            <h2 class="font-semibold">Recent sign-ins</h2>
+            <p class="mt-1 text-sm text-gray-500">Who logged in, when, and from where.</p>
+            <ol class="mt-3 divide-y divide-line text-sm">
+              <li v-for="(l, i) in data.sign_ins" :key="i" class="flex items-start justify-between gap-3 py-2.5">
+                <div class="min-w-0">
+                  <p class="font-medium">{{ l.full_name }} <span class="text-xs font-normal text-gray-500">{{ l.role === 'super_admin' ? 'Super admin' : l.role === 'admin' ? 'Admin' : l.role === 'staff' ? 'Staff' : 'Member' }}</span></p>
+                  <p class="text-xs text-gray-500">{{ device(l.user_agent) }}<template v-if="l.ip"> · {{ l.ip }}</template></p>
+                </div>
+                <span class="shrink-0 text-right text-xs text-gray-500">{{ ago(l.created_at) }}</span>
+              </li>
+              <li v-if="!data.sign_ins.length" class="py-3 text-gray-500">No sign-ins yet.</li>
+            </ol>
+          </div>
+          <div class="card p-5">
+            <h2 class="font-semibold">Failed sign-ins</h2>
+            <p class="mt-1 text-sm text-gray-500">Wrong passwords and unknown logins.</p>
+            <ol class="mt-3 divide-y divide-line text-sm">
+              <li v-for="(f, i) in data.failed_sign_ins" :key="i" class="flex items-center justify-between gap-3 py-2.5">
+                <span class="min-w-0 truncate"><span class="font-medium">{{ f.login }}</span> <span class="text-gray-500">· {{ (f.reason ?? '').replace('_', ' ') }}</span></span>
+                <span class="shrink-0 text-xs text-gray-500">{{ ago(f.created_at) }}<template v-if="f.ip"> · {{ f.ip }}</template></span>
+              </li>
+              <li v-if="!data.failed_sign_ins.length" class="py-3 text-gray-500">None.</li>
+            </ol>
+          </div>
         </div>
       </section>
 

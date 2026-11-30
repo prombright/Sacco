@@ -119,13 +119,18 @@ final class DevController
     {
         $saccos = Database::platform()->query('SELECT * FROM saccos ORDER BY name')->fetchAll();
         $rows = [];
-        $totals = ['members' => 0, 'savings' => 0, 'shares' => 0, 'loans_outstanding' => 0, 'arrears' => 0, 'waiting' => 0];
+        $totals = ['members' => 0, 'savings' => 0, 'shares' => 0, 'loans_outstanding' => 0, 'arrears' => 0, 'waiting' => 0, 'online' => 0];
         $trend = [];
+        $online = [];
         foreach ($saccos as $s) {
             $row = self::presentSacco($s);
             try {
-                $stats = Tenant::actAs($s, fn (\PDO $db) => self::stats($db));
+                [$stats, $onlineHere] = Tenant::actAs($s, fn (\PDO $db) => [self::stats($db), self::onlineUsers($db)]);
                 $row['stats'] = $stats;
+                $totals['online'] += $stats['online'];
+                foreach ($onlineHere as $u) {
+                    $online[] = $u + ['sacco' => $s['name'], 'sacco_id' => (int) $s['id']];
+                }
                 $row['pending_updates'] = count(Migrator::pending($s['db_name'], 'tenant'));
                 foreach (['members', 'savings', 'shares', 'loans_outstanding', 'arrears'] as $k) {
                     $totals[$k] += $k === 'members' ? $stats[$k] : Money::fromDecimal($stats[$k]);
@@ -147,8 +152,11 @@ final class DevController
         foreach (['savings', 'shares', 'loans_outstanding', 'arrears'] as $k) {
             $totals[$k] = Money::toDecimal($totals[$k]);
         }
+        // Everyone online across all SACCOs, most recently active first
+        usort($online, fn ($a, $b) => strcmp((string) $b['last_seen_at'], (string) $a['last_seen_at']));
         Response::ok([
             'saccos' => $rows,
+            'online' => array_slice($online, 0, 60),
             'totals' => $totals + ['saccos' => count($saccos), 'active_saccos' => count(array_filter($saccos, fn ($s) => $s['status'] === 'active'))],
             'funds' => array_map(fn ($p) => ['month' => $p['month'], 'value' => Money::toDecimal($p['value'])], array_values((function () use ($trend) { ksort($trend); return $trend; })())),
             'pending_platform_updates' => count(Migrator::pending((string) Config::get('PLATFORM_DB_NAME', 'sacco'), 'platform')),
@@ -162,7 +170,7 @@ final class DevController
         $s = $this->sacco((int) $request->param('id'));
         $data = Tenant::actAs($s, function (\PDO $db) {
             $office = $db->query(
-                "SELECT u.id, u.full_name, u.email, u.employee_no, u.role, u.status, u.must_change_password, u.last_login_at, u.created_at,
+                "SELECT u.id, u.full_name, u.email, u.employee_no, u.role, u.status, u.must_change_password, u.last_login_at, u.last_seen_at, u.created_at,
                         u.office_via_member, u.linked_member_id, m.full_name AS linked_member, m.account_no AS linked_account_no
                  FROM users u LEFT JOIN users m ON m.id = u.linked_member_id
                  WHERE u.role IN ('super_admin', 'admin', 'staff') ORDER BY FIELD(u.role, 'super_admin', 'admin', 'staff'), u.full_name"
@@ -175,6 +183,8 @@ final class DevController
             $failed = $db->query('SELECT login, reason, ip, created_at FROM login_log WHERE success = 0 ORDER BY id DESC LIMIT 10')->fetchAll();
             return [
                 'stats' => self::stats($db),
+                'online' => self::onlineUsers($db),
+                'sign_ins' => self::recentSignIns($db),
                 'office' => array_map(fn ($u) => [
                     'id' => (int) $u['id'],
                     'full_name' => $u['full_name'],
@@ -185,6 +195,7 @@ final class DevController
                     'status' => $u['status'],
                     'must_change_password' => (bool) $u['must_change_password'],
                     'last_login_at' => $u['last_login_at'],
+                    'last_seen_at' => $u['last_seen_at'],
                     // A member's office access (no login of its own), or an office login linked to a member
                     'via_member' => (bool) $u['office_via_member'],
                     'main' => Roles::isMain($u),
@@ -219,7 +230,7 @@ final class DevController
             $count = $db->prepare("SELECT COUNT(*) FROM users u WHERE $where");
             $count->execute($args);
             $stmt = $db->prepare(
-                "SELECT u.id, u.full_name, u.email, u.employee_no, u.account_no, u.role, u.status, u.last_login_at, u.joined_on,
+                "SELECT u.id, u.full_name, u.email, u.employee_no, u.account_no, u.role, u.status, u.last_login_at, u.last_seen_at, u.joined_on,
                     (SELECT balance_after FROM transactions t WHERE t.user_id = u.id AND t.account = 'savings' ORDER BY t.id DESC LIMIT 1) AS savings,
                     (SELECT balance_after FROM transactions t WHERE t.user_id = u.id AND t.account = 'shares' ORDER BY t.id DESC LIMIT 1) AS shares,
                     (SELECT COUNT(*) FROM loans l WHERE l.user_id = u.id AND l.status = 'active') AS active_loans,
@@ -563,7 +574,14 @@ final class DevController
             }
         }
         $waiting = OfficeController::waiting();
+        $online = 0;
+        try {
+            $online = (int) $one('SELECT COUNT(*) FROM users WHERE last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)');
+        } catch (\Throwable) {
+            // A SACCO not yet updated to have last_seen_at shows no presence rather than an error
+        }
         return [
+            'online' => $online,
             'members' => (int) $one("SELECT COUNT(*) FROM users WHERE role = 'member' AND status = 'active'"),
             'office_accounts' => (int) $one("SELECT COUNT(*) FROM users WHERE role IN ('admin', 'super_admin', 'staff') AND status = 'active'"),
             'savings' => Money::toDecimal(Money::fromDecimal($one("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE account = 'savings'"))),
@@ -578,6 +596,38 @@ final class DevController
             'last_activity' => $one('SELECT MAX(created_at) FROM audit_log') ?: null,
             'funds' => OfficeController::fundsTrend($db),
         ];
+    }
+
+    /** Who is online now in this SACCO (active in the last 5 minutes), newest first */
+    private static function onlineUsers(\PDO $db, int $limit = 50): array
+    {
+        try {
+            $rows = $db->query(
+                "SELECT id, full_name, role, account_no, last_seen_at
+                 FROM users WHERE last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+                 ORDER BY last_seen_at DESC LIMIT $limit"
+            )->fetchAll();
+        } catch (\Throwable) {
+            return [];
+        }
+        return array_map(fn ($u) => [
+            'id' => (int) $u['id'],
+            'full_name' => $u['full_name'],
+            'role' => $u['role'],
+            'role_label' => Roles::label($u['role']),
+            'account_no' => $u['account_no'],
+            'last_seen_at' => $u['last_seen_at'],
+        ], $rows);
+    }
+
+    /** Recent successful sign-ins in this SACCO: who logged in, when, from where */
+    private static function recentSignIns(\PDO $db, int $limit = 20): array
+    {
+        return $db->query(
+            "SELECT u.full_name, u.role, l.ip, l.user_agent, l.created_at
+             FROM login_log l JOIN users u ON u.id = l.user_id
+             WHERE l.success = 1 ORDER BY l.id DESC LIMIT $limit"
+        )->fetchAll();
     }
 
     /** Writes a change to the platform log and the SACCO's audit log, and tells its office */

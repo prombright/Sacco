@@ -14,7 +14,7 @@ import { useTheme } from '@/stores/theme'
 import MonthChart from '@/components/MonthChart.vue'
 import Modal from '@/components/Modal.vue'
 import CountUp from '@/components/CountUp.vue'
-import { ago, type DevSacco, type PortalLogRow, type SaccoStats } from './dev'
+import { ago, type DevSacco, type OnlinePerson, type PortalLogRow, type SaccoStats } from './dev'
 
 interface Row extends DevSacco {
   stats: SaccoStats | null
@@ -23,11 +23,13 @@ interface Row extends DevSacco {
 }
 interface Overview {
   saccos: Row[]
-  totals: { saccos: number; active_saccos: number; members: number; savings: string; shares: string; loans_outstanding: string; arrears: string; waiting: number }
+  online: OnlinePerson[]
+  totals: { saccos: number; active_saccos: number; members: number; online: number; savings: string; shares: string; loans_outstanding: string; arrears: string; waiting: number }
   funds: { month: string; value: string }[]
   pending_platform_updates: number
   recent: PortalLogRow[]
 }
+const initials = (name: string) => name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
 /** Every SACCO on this installation at a glance, with what needs looking after */
 const theme = useTheme()
@@ -92,8 +94,12 @@ function closeAdding() {
       <div>
         <p class="eyebrow">Developer portal</p>
         <h1 class="mt-1 text-2xl font-bold sm:text-3xl">All SACCOs</h1>
-        <p v-if="data" class="mt-1 text-gray-600">
-          {{ data.totals.saccos }} SACCO{{ data.totals.saccos === 1 ? '' : 's' }} ({{ data.totals.active_saccos }} active) · {{ data.totals.members.toLocaleString() }} members
+        <p v-if="data" class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-gray-600">
+          <span>{{ data.totals.saccos }} SACCO{{ data.totals.saccos === 1 ? '' : 's' }} ({{ data.totals.active_saccos }} active) · {{ data.totals.members.toLocaleString() }} members</span>
+          <span v-if="data.totals.online" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-sm font-semibold text-emerald-700">
+            <span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
+            {{ data.totals.online }} online now
+          </span>
         </p>
       </div>
       <button type="button" class="btn-primary" @click="adding = true"><PlusIcon class="h-4 w-4" />New SACCO</button>
@@ -130,6 +136,32 @@ function closeAdding() {
           <p class="figure mt-2 text-2xl"><CountUp :value="data.totals.waiting" :format="(n: number) => String(n)" :delay="450" /></p>
           <p class="mt-1 text-xs text-gray-500">Loans and withdrawals to approve or pay</p>
         </div>
+      </section>
+
+      <!-- Who's online now, across every SACCO -->
+      <section class="card mt-4 p-5" aria-labelledby="online-title">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="online-title" class="flex items-center gap-2 font-semibold">
+            <span class="relative flex h-2.5 w-2.5" aria-hidden="true"><span v-if="data.online.length" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="data.online.length ? 'bg-emerald-500' : 'bg-gray-300'" /></span>
+            Online now
+          </h2>
+          <span class="text-sm text-gray-500">{{ data.online.length }} {{ data.online.length === 1 ? 'person' : 'people' }} · active in the last 5 minutes</span>
+        </div>
+        <ul v-if="data.online.length" class="mt-4 flex flex-wrap gap-2">
+          <li v-for="p in data.online" :key="p.sacco_id + '-' + p.id">
+            <RouterLink :to="{ name: 'dev-sacco', params: { id: p.sacco_id } }" class="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pl-1 pr-3 text-sm transition hover:border-emerald-300 hover:bg-emerald-50/50">
+              <span class="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-navy-50 text-xs font-bold text-navy-800">
+                {{ initials(p.full_name) }}
+                <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-emerald-500" aria-hidden="true" />
+              </span>
+              <span class="min-w-0">
+                <span class="font-medium">{{ p.full_name }}</span>
+                <span class="block text-xs text-gray-500">{{ p.role_label }} · {{ p.sacco }}</span>
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
+        <p v-else class="mt-3 text-sm text-gray-500">Nobody is online right now.</p>
       </section>
 
       <section class="mt-4 grid gap-4 xl:grid-cols-3">
@@ -202,6 +234,7 @@ function closeAdding() {
                 <div><dt class="text-xs text-gray-500">Loans out</dt><dd class="font-semibold tabular-nums">{{ compact(Number(s.stats.loans_outstanding)) }}</dd></div>
               </dl>
               <div class="mt-4 flex flex-wrap gap-1.5 text-xs">
+                <span v-if="s.stats.online" class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{{ s.stats.online }} online</span>
                 <span v-if="s.stats.waiting_total" class="rounded-full bg-saffron-100 px-2 py-0.5 font-semibold text-saffron-700">{{ s.stats.waiting_total }} waiting for the office</span>
                 <span v-if="Number(s.stats.arrears) > 0" class="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700">{{ s.stats.loans_in_arrears }} loan{{ s.stats.loans_in_arrears === 1 ? '' : 's' }} in arrears</span>
                 <span v-if="s.pending_updates" class="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">{{ s.pending_updates }} system update{{ s.pending_updates === 1 ? '' : 's' }} to apply</span>

@@ -66,6 +66,7 @@ final class Auth
                 $stale = $row && $row['password_changed_at'] && strtotime($row['password_changed_at']) > (int) ($_SESSION['auth_at'] ?? 0);
                 if ($row && $row['status'] === 'active' && !$stale) {
                     self::$user = $row;
+                    self::touch((int) $row['id']);
                 } else {
                     self::logout();
                 }
@@ -156,6 +157,24 @@ final class Auth
     public static function csrfToken(): string
     {
         return $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    }
+
+    /**
+     * Mark the user as online now, at most once a minute (one small write, not one per request).
+     * Best-effort: a SACCO not yet updated to have the last_seen_at column simply shows no presence.
+     */
+    private static function touch(int $userId): void
+    {
+        $now = time();
+        if (($_SESSION['seen_written'] ?? 0) > $now - 60) {
+            return;
+        }
+        $_SESSION['seen_written'] = $now;
+        try {
+            Database::tenant()->prepare('UPDATE users SET last_seen_at = NOW() WHERE id = ?')->execute([$userId]);
+        } catch (\Throwable) {
+            // last_seen is only for the developer portal's "who is online"; never break a request over it
+        }
     }
 
     /** Forget the cached row so the next user() call re-reads it (after the user's row changes) */
