@@ -112,8 +112,6 @@ final class TransferController
                         throw new LedgerException('Only ' . number_format($room / 100) . ' can move out of ' . $from['full_name'] . '\'s savings: '
                             . number_format(Savings::minBalance() / 100) . ' must always stay, and savings pledged for loans or held for a withdrawal stay too.');
                     }
-                } elseif (($min = Savings::minShareCapital()) > 0 && Ledger::balance($db, (int) $from['id'], 'shares') - $cents < $min) {
-                    throw new LedgerException($from['full_name'] . ' must keep at least ' . Settings::get('min_shares') . ' shares (' . number_format($min / 100) . ').');
                 }
                 if ($loan) {
                     $left = Loans::position($db, (int) $loan['id'])['total_left'];
@@ -129,6 +127,13 @@ final class TransferController
                 $where = $toAccount === 'loan' ? "loan {$loan['loan_no']}" : ((int) $to['id'] === (int) $from['id'] ? "own $toAccount" : "{$to['full_name']}'s $toAccount");
                 $meta = ['value_date' => $date, 'reference' => "Transfer $no", 'transfer_id' => $id];
                 $out = Ledger::post($db, (int) $from['id'], $fromAccount, 'transfer', -$cents, $meta + ['narration' => "To $where: $reason"]);
+                // Moving shares out keeps the minimum number of shares (the post above recomputes the count).
+                if ($fromAccount === 'shares' && ($min = Savings::minShares()) > 0) {
+                    $count = (int) $db->query('SELECT shares_count FROM users WHERE id = ' . (int) $from['id'])->fetchColumn();
+                    if ($count < $min) {
+                        throw new LedgerException($from['full_name'] . ' must keep at least ' . $min . ' shares.');
+                    }
+                }
                 $in = null;
                 $payment = null;
                 if ($loan) {

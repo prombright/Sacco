@@ -59,25 +59,31 @@ final class Savings
         return Settings::get('withdrawal_fee_mode', 'from_amount') === 'on_top';
     }
 
-    /** The share capital every member must hold (min shares x share price), in cents; 0 = no rule */
-    public static function minShareCapital(): int
+    /** The number of shares every member must hold; 0 = no rule. */
+    public static function minShares(): int
     {
-        $price = (int) Money::parse(Settings::get('share_price', '0'));
-        return max(0, (int) Settings::get('min_shares', '0')) * max(0, $price);
+        return max(0, (int) Settings::get('min_shares', '0'));
     }
 
-    /** Shares, the minimum and what's still needed, for showing to the member and the office */
+    /**
+     * A member's shares, the minimum and the shortfall. Shares are counted by the price they were
+     * bought at (users.shares_count), not today's price, so an old 20,000 share is still one share.
+     */
     public static function sharePosition(PDO $db, int $userId): array
     {
-        $capital = Ledger::balance($db, $userId, 'shares');
-        $price = (int) Money::parse(Settings::get('share_price', '0'));
-        $min = self::minShareCapital();
+        $stmt = $db->prepare('SELECT shares_count FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $count = (int) $stmt->fetchColumn();
+        $price = Shares::currentPrice($db);
+        $min = self::minShares();
+        $short = max(0, $min - $count);
         return [
             'share_price' => Money::toDecimal($price),
-            'shares' => $price > 0 ? intdiv($capital, $price) : null,
-            'min_shares' => (int) Settings::get('min_shares', '0'),
-            'min_capital' => Money::toDecimal($min),
-            'still_needed' => Money::toDecimal(max(0, $min - $capital)),
+            'shares' => $count,
+            'shares_capital' => Money::toDecimal(Ledger::balance($db, $userId, 'shares')),
+            'min_shares' => $min,
+            'short' => $short,                                 // shares still to buy to reach the minimum
+            'short_capital' => Money::toDecimal($short * $price), // what those would cost at today's price
         ];
     }
 }

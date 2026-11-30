@@ -60,7 +60,12 @@ final class Ledger
             $meta['money_account_id'] ?? null,
             $meta['created_by'] ?? Auth::id(),
         ]);
-        return self::find($db, (int) $db->lastInsertId());
+        $row = self::find($db, (int) $db->lastInsertId());
+        // Shares are counted by the price they were bought at; keep the member's count up to date.
+        if ($account === 'shares') {
+            Shares::recount($db, $userId);
+        }
+        return $row;
     }
 
     /** Cancels a row with an equal and opposite one. A row can be reversed once; a reversal can't be. */
@@ -138,13 +143,17 @@ final class Ledger
         return Money::fromDecimal($stmt->fetchColumn() ?: null);
     }
 
-    /** @return array{savings: string, shares: string} as decimals */
+    /** @return array{savings: string, shares: string, shares_count: int} as decimals (count is a whole number) */
     public static function balances(int $userId): array
     {
         $db = Database::tenant();
+        $count = $db->prepare('SELECT shares_count FROM users WHERE id = ?');
+        $count->execute([$userId]);
         return [
             'savings' => Money::toDecimal(self::balance($db, $userId, 'savings')),
             'shares' => Money::toDecimal(self::balance($db, $userId, 'shares')),
+            // Shares counted by the price they were bought at, not today's price
+            'shares_count' => (int) $count->fetchColumn(),
         ];
     }
 

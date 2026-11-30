@@ -257,7 +257,7 @@ final class TransactionController
             $other = $c($o['other']);
             $events[] = [$o['entry_date'], 0, (int) $o['id'], [
                 'vno' => $o['voucher'],
-                'shares' => $share > 0 && $price > 0 ? intdiv($share, $price) : 0,
+                'shares' => $share > 0 && ($p = \Sacco\Support\Shares::priceOn($db, $o['entry_date'])) > 0 ? intdiv($share, $p) : 0,
                 'share' => $share,
                 'savings' => $c($o['savings']),
                 'interest' => $c($o['savings_interest']),
@@ -277,7 +277,7 @@ final class TransactionController
             $isInterest = !$isShares && $t['type'] === 'interest';
             $events[] = [$t['value_date'], 1, (int) $t['id'], [
                 'vno' => $t['reference'],
-                'shares' => $isShares && $price > 0 ? intdiv($v, $price) : 0,
+                'shares' => $isShares && ($p = \Sacco\Support\Shares::priceOn($db, $t['value_date'])) > 0 ? intdiv($v, $p) : 0,
                 'share' => $isShares ? $v : 0,
                 'savings' => $isShares ? 0 : $v,
                 'interest' => $isInterest ? -$v : 0,
@@ -335,12 +335,13 @@ final class TransactionController
         $totals = ['shares' => 0, 'share' => 0, 'savings' => 0, 'interest' => 0, 'loan_issue' => 0, 'loan_paid' => 0, 'interest_charge' => 0, 'interest_paid' => 0];
         // reads the running figures as they are now (a reference, not a copy)
         $shareTotal = 0;
-        $snapshot = function () use (&$savings, &$principal, &$interest, &$shareTotal, &$held, $price): array {
+        $shareCount = 0; // running whole-share count, each entry counted at the price on its date
+        $snapshot = function () use (&$savings, &$principal, &$interest, &$shareTotal, &$shareCount, &$held): array {
             return [
                 'savings' => Money::toDecimal($savings), 'loan' => Money::toDecimal($principal), 'loan_interest' => Money::toDecimal($interest),
                 'interest_held' => Money::toDecimal($held),
                 // share capital held, and how many shares that is
-                'shares' => Money::toDecimal($shareTotal), 'share_count' => $price > 0 ? intdiv($shareTotal, $price) : null,
+                'shares' => Money::toDecimal($shareTotal), 'share_count' => $shareCount,
             ];
         };
         foreach ($events as [$date, , , $e]) {
@@ -356,6 +357,7 @@ final class TransactionController
             $principal += $e['loan'];
             $interest += $e['loan_int'];
             $shareTotal += $e['share'];
+            $shareCount += $e['shares'];
             if ($date < $from) {
                 continue;
             }
@@ -554,20 +556,21 @@ final class TransactionController
                             . number_format(Savings::minBalance() / 100) . ' must always stay, and any amount pledged as a guarantee or held for a withdrawal stays too.');
                     }
                 }
-                // Members keep the minimum shares; only leaving the SACCO pays them out
-                if ($account === 'shares' && $sign < 0 && ($min = Savings::minShareCapital()) > 0) {
-                    $after = Ledger::balance($db, (int) $user['id'], 'shares') - $cents;
-                    if ($after < $min) {
-                        throw new LedgerException('Members must keep at least ' . Settings::get('min_shares') . ' shares (' . number_format($min / 100)
-                            . ') in share capital. Shares are only paid out when someone leaves the SACCO.');
-                    }
-                }
-                return Ledger::post($db, (int) $user['id'], $account, $type, $sign * $cents, [
+                $row = Ledger::post($db, (int) $user['id'], $account, $type, $sign * $cents, [
                     'value_date' => $valueDate,
                     'money_account_id' => $moneyAccount,
                     'reference' => mb_substr($request->string('reference'), 0, 80) ?: null,
                     'narration' => $narration ?: null,
                 ]);
+                // Members keep the minimum number of shares; only leaving the SACCO pays them out.
+                // The post above recomputes the share count, so check it now (a fail rolls back).
+                if ($account === 'shares' && $sign < 0 && ($min = Savings::minShares()) > 0) {
+                    $count = (int) $db->query('SELECT shares_count FROM users WHERE id = ' . (int) $user['id'])->fetchColumn();
+                    if ($count < $min) {
+                        throw new LedgerException('Members must keep at least ' . $min . ' shares. Shares are only paid out when someone leaves the SACCO.');
+                    }
+                }
+                return $row;
             });
         } catch (LedgerException $e) {
             Response::error($e->getMessage(), 422, ['amount' => $e->getMessage()]);

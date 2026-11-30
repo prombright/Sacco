@@ -8,6 +8,7 @@ import { BanknotesIcon, BellAlertIcon, ChartPieIcon, ClipboardDocumentCheckIcon,
 import { api, ApiError, http } from '@/api'
 import { useAuth } from '@/stores/auth'
 import LoanProducts from './LoanProducts.vue'
+import SharePrices from './SharePrices.vue'
 
 interface Setting {
   key: string
@@ -69,8 +70,9 @@ const error = ref('')
 const busy = ref(false)
 
 function apply(list: Setting[]) {
-  settings.value = list
-  values.value = Object.fromEntries(list.map((s) => [s.key, s.value]))
+  // The share price is managed on its own (with its history), not in the plain rules form.
+  settings.value = list.filter((s) => s.key !== 'share_price')
+  values.value = Object.fromEntries(settings.value.map((s) => [s.key, s.value]))
   saved.value = { ...values.value }
 }
 
@@ -150,6 +152,8 @@ async function removeLogo() {
     </section>
 
     <LoanProducts class="mt-6" />
+
+    <SharePrices class="mt-6" />
 
     <form class="mt-6 space-y-6" novalidate @submit.prevent="save">
       <div v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ error }}</div>

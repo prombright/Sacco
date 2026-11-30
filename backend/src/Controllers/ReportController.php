@@ -68,7 +68,7 @@ final class ReportController
     private function members(): array
     {
         $db = Database::tenant();
-        $users = $db->query("SELECT id, account_no, full_name, employee_no, status, joined_on FROM users WHERE role = 'member' ORDER BY full_name")->fetchAll();
+        $users = $db->query("SELECT id, account_no, full_name, employee_no, status, joined_on, shares_count FROM users WHERE role = 'member' ORDER BY full_name")->fetchAll();
         $rows = [];
         foreach ($users as $u) {
             $id = (int) $u['id'];
@@ -95,7 +95,7 @@ final class ReportController
                 'savings_interest' => \Sacco\Support\SavingsInterest::forMonth($savings),
                 'interest_held' => \Sacco\Support\SavingsInterest::held($db, $id),
                 'shares' => $shares,
-                'share_count' => ($price = (int) Money::parse(\Sacco\Support\Settings::get('share_price', '0'))) > 0 ? intdiv($shares, $price) : null,
+                'share_count' => (int) $u['shares_count'],
                 'loan' => $loan,
             ];
         }

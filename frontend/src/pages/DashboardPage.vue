@@ -60,7 +60,7 @@ interface Summary {
   free_to_guarantee: string
   credit: CreditStanding
   share_price: string
-  share_position: { shares: number | null; min_shares: number; still_needed: string }
+  share_position: { shares: number; min_shares: number; short: number; short_capital: string; share_price: string }
   withdrawable: string
   loan_owed: string
   next_repayment: { date: string; amount: string } | null
@@ -184,7 +184,7 @@ const badges = computed(() => {
   const d = data.value!
   return [
     { label: 'First savings', earned: savings.value > 0 },
-    { label: 'Full shareholder', earned: d.share_position.min_shares > 0 && Number(d.share_position.still_needed) <= 0 },
+    { label: 'Full shareholder', earned: d.share_position.min_shares > 0 && d.share_position.short <= 0 },
     { label: 'Dividend earner', earned: Number(d.dividends_total) > 0 },
     { label: 'Colleague\'s guarantor', earned: Number(d.pledged) > 0 },
     { label: 'Loan on track', earned: d.loans.length > 0 && d.loans.every((l) => Number(l.overdue) <= 0) },
@@ -291,9 +291,9 @@ const welcome = ref(true)
               <div class="min-w-0">
                 <p class="text-sm text-white/80">{{ t('Share capital') }}</p>
                 <p class="whitespace-nowrap text-lg font-extrabold sm:text-2xl lg:text-xl"><CountUp :value="data.balances.shares" :format="show" :delay="350" /></p>
-                <p v-if="data.share_position.min_shares > 0 && data.share_position.shares !== null" class="mt-0.5 hidden items-center gap-1 text-xs sm:flex" :class="Number(data.share_position.still_needed) > 0 ? 'text-saffron-300' : 'text-white/75'">
-                  <CheckCircleIcon v-if="Number(data.share_position.still_needed) <= 0" class="h-3.5 w-3.5" aria-hidden="true" />
-                  {{ data.share_position.shares }} share{{ data.share_position.shares === 1 ? '' : 's' }}<template v-if="Number(data.share_position.still_needed) > 0"> · {{ show(data.share_position.still_needed) }} more to reach {{ data.share_position.min_shares }}</template><template v-else> · minimum of {{ data.share_position.min_shares }} reached</template>
+                <p v-if="data.share_position.min_shares > 0" class="mt-0.5 hidden items-center gap-1 text-xs sm:flex" :class="data.share_position.short > 0 ? 'text-saffron-300' : 'text-white/75'">
+                  <CheckCircleIcon v-if="data.share_position.short <= 0" class="h-3.5 w-3.5" aria-hidden="true" />
+                  {{ data.share_position.shares }} share{{ data.share_position.shares === 1 ? '' : 's' }}<template v-if="data.share_position.short > 0"> · {{ data.share_position.short }} more to reach {{ data.share_position.min_shares }}</template><template v-else> · minimum of {{ data.share_position.min_shares }} reached</template>
                 </p>
               </div>
             </div>

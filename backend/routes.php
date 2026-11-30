@@ -345,6 +345,9 @@ $router->patch('/api/finance/budget', [FinanceController::class, 'saveBudget'], 
 // The SACCO's rules
 $router->get('/api/settings', [SettingsController::class, 'index'], $admins);
 $router->patch('/api/settings', [SettingsController::class, 'update'], ['roles' => [Roles::SUPER_ADMIN]]);
+$router->get('/api/share-prices', [\Sacco\Controllers\ShareController::class, 'index'], $admins);
+$router->post('/api/share-prices', [\Sacco\Controllers\ShareController::class, 'save'], ['roles' => [Roles::SUPER_ADMIN]]);
+$router->post('/api/share-prices/delete', [\Sacco\Controllers\ShareController::class, 'remove'], ['roles' => [Roles::SUPER_ADMIN]]);
 // Questions for the committee: the office sees them, the super admin keeps them
 $router->get('/api/committee', [CommitteeController::class, 'index'], $admins);
 $router->post('/api/committee', [CommitteeController::class, 'store'], $super);

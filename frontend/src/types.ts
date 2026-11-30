@@ -49,6 +49,8 @@ export type Account = 'savings' | 'shares'
 export interface Balances {
   savings: string
   shares: string
+  /** Whole shares held, counted at the price each was bought at (not today's price) */
+  shares_count?: number
 }
 
 export interface Transaction {

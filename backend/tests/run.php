@@ -506,6 +506,20 @@ Guarantors: one is enough when they cover it; less means asking someone else for
         check('Once all their free savings are guaranteed, nothing is free', Savings::free($db, $ho) === 0, ugx(Savings::free($db, $ho)));
         check('...they are shown as having guaranteed all their savings, so nobody can ask them', \Sacco\Controllers\LoanController::cannotGuarantee($db, $ho) === 'Already guaranteed all their savings.');
         check('...but guaranteeing never cuts how much they may borrow', Loans::eligibility($ho)['limit'] === $limitBefore, ugx($limitBefore) . ' vs ' . ugx(Loans::eligibility($ho)['limit']));
+
+        echo "\nShares count by the price they were bought at\n";
+        // Two price eras: 20,000 up to 31 Mar 2025, then 40,000.
+        $db->exec("UPDATE share_prices SET price = 2000000, effective_from = '2000-01-01'");
+        $db->exec("INSERT INTO share_prices (effective_from, price) VALUES ('2025-04-01', 4000000)");
+        $sh = $member('Share Test', '950');
+        $post($sh, 'shares', 'deposit', 20_000, '2024-06-01'); // one share at the old price
+        check('A 20,000 share bought before the price rose counts as one share', \Sacco\Support\Shares::recount($db, $sh) === 1);
+        $post($sh, 'shares', 'deposit', 40_000, '2026-02-01'); // one share at the new price
+        check('...and a 40,000 share bought after counts as one more (two in all, though capital is 60,000)',
+            (int) $db->query("SELECT shares_count FROM users WHERE id = $sh")->fetchColumn() === 2);
+        check('...the share price today is the newest one (40,000)', \Sacco\Support\Shares::currentPrice($db) === 4000000, ugx(\Sacco\Support\Shares::currentPrice($db)));
+        $post($sh, 'shares', 'deposit', 30_000, '2026-03-01'); // one and a half shares at 40,000: only the whole one counts
+        check('...a part-share payment does not add a whole share until it is complete', (int) $db->query("SELECT shares_count FROM users WHERE id = $sh")->fetchColumn() === 2);
     });
 } catch (\Throwable $e) {
     $failed[] = 'Unexpected error';

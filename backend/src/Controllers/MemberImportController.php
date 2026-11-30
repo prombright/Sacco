@@ -37,6 +37,9 @@ final class MemberImportController
         // A whole SACCO arrives at once: give it time on a slower server
         @set_time_limit(300);
         $input = $this->rows($request);
+        // Opening shares come in now; the dated purchase history that counts them arrives later, so
+        // hold the share count and rebuild it after the whole old-system import (bin/rebuild-shares.php).
+        \Sacco\Support\Shares::$hold = true;
         $created = Database::transaction(function (\PDO $db) use ($input) {
             $rows = $this->check($input);
             $report = $this->report($rows);

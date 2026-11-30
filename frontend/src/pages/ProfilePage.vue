@@ -46,10 +46,11 @@ async function form() {
 async function certificate() {
   making.value = true
   try {
-    const s = await api.get<{ balances: { shares: string }; share_price: string }>('/me/summary')
+    const s = await api.get<{ balances: { shares: string; shares_count?: number }; share_price: string }>('/me/summary')
     const capital = Number(s.balances.shares)
     const price = Number(s.share_price)
-    await downloadShareCertificate(user.value!, price > 0 ? Math.floor(capital / price) : 0, price, capital, who())
+    const count = s.balances.shares_count ?? (price > 0 ? Math.floor(capital / price) : 0)
+    await downloadShareCertificate(user.value!, count, price, capital, who())
   } finally {
     making.value = false
   }

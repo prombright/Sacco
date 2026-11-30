@@ -80,10 +80,7 @@ const loanOwed = ref('0')
 const loanOverdue = ref('0')
 const guarantees = ref<Guarantee[]>([])
 const runningLoans = computed(() => loans.value.filter((l) => l.status === 'active').length)
-const shareCount = computed(() => {
-  const price = Number(sharePrice.value)
-  return price > 0 && balances.value ? Math.floor(Number(balances.value.shares) / price) : null
-})
+const shareCount = computed(() => balances.value?.shares_count ?? null)
 
 /** The page's tabs, kept in the address so Back returns to the same one */
 const TABS = [
