@@ -13,6 +13,7 @@ use Sacco\Controllers\DividendController;
 use Sacco\Controllers\FinanceController;
 use Sacco\Controllers\InvestmentController;
 use Sacco\Controllers\MemberDetailsController;
+use Sacco\Controllers\PushController;
 use Sacco\Controllers\MemberExitController;
 use Sacco\Controllers\NoticeController;
 use Sacco\Controllers\NotificationController;
@@ -253,6 +254,9 @@ $router->get('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatControll
 $router->post('/api/office-chat/{member}', [\Sacco\Controllers\OfficeChatController::class, 'reply'], $admins);
 $router->get('/api/me/message-settings', [NotificationController::class, 'settings']);
 $router->patch('/api/me/message-settings', [NotificationController::class, 'saveSettings']);
+$router->get('/api/me/push/key', [PushController::class, 'key'], $members);
+$router->post('/api/me/push/subscribe', [PushController::class, 'subscribe'], $members);
+$router->post('/api/me/push/unsubscribe', [PushController::class, 'unsubscribe'], $members);
 
 // The developer portal: every SACCO on this installation
 $dev = ['dev' => true];

@@ -1,6 +1,6 @@
 // The app on phones: opens fast and from the home screen. Members' data is never stored here -
 // the API always goes to the server; only the app's own files are kept.
-const VERSION = 'sacco-app-v3'
+const VERSION = 'sacco-app-v4'
 const BASE = new URL(self.registration.scope).pathname
 
 self.addEventListener('install', (event) => {
@@ -60,4 +60,44 @@ self.addEventListener('fetch', (event) => {
       })),
     )
   }
+})
+
+// A push alert from the SACCO, shown even when the app is closed. The payload is { title, body, link }.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch (e) {
+    data = { body: event.data && event.data.text ? event.data.text() : '' }
+  }
+  const title = data.title || 'SMACON SACCO'
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: BASE + 'brand/icon-192.png',
+      badge: BASE + 'brand/favicon-64.png',
+      data: { link: data.link || null },
+      tag: 'sacco-message',
+      renotify: true,
+    }),
+  )
+})
+
+// Tapping the alert opens the app at the right page (or focuses it if already open).
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const link = event.notification.data && event.notification.data.link
+  const path = link ? BASE + String(link).replace(/^\/+/, '') : BASE
+  const url = new URL(path, self.location.origin).href
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const c of clients) {
+        if (c.url.startsWith(self.location.origin + BASE) && 'focus' in c) {
+          if ('navigate' in c) c.navigate(url).catch(() => {})
+          return c.focus()
+        }
+      }
+      return self.clients.openWindow(url)
+    }),
+  )
 })

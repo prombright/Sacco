@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PageHeader from '@/components/PageHeader.vue'
-import { CameraIcon, ChatBubbleLeftRightIcon, DevicePhoneMobileIcon, DocumentCheckIcon, DocumentTextIcon, IdentificationIcon } from '@heroicons/vue/24/outline'
+import { BellAlertIcon, CameraIcon, ChatBubbleLeftRightIcon, DevicePhoneMobileIcon, DocumentCheckIcon, DocumentTextIcon, IdentificationIcon } from '@heroicons/vue/24/outline'
+import { pushState, pushSupported, pushError, refreshPushState, enablePush, disablePush } from '@/push'
 import UserAvatar from '@/components/UserAvatar.vue'
 import MemberCardView from '@/components/MemberCardView.vue'
 import { removePhoto, uploadPhoto } from '@/photos'
@@ -108,6 +109,7 @@ async function dropPhoto() {
 }
 
 onMounted(async () => {
+  refreshPushState()
   try {
     const res = await api.get<{ user: User; next_of_kin: NextOfKin[] }>('/me/profile')
     user.value = res.user
@@ -173,6 +175,26 @@ onMounted(async () => {
             </label>
             <p v-else class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">There's no email on your account. Add one under <span class="font-medium">Details → Edit my contact details</span> above, to get your messages by email and to reset your password yourself.</p>
           </template>
+        </div>
+      </div>
+    </section>
+    <section v-if="pushSupported" class="card mt-6 p-5">
+      <div class="flex flex-wrap items-start gap-4">
+        <BellAlertIcon class="h-8 w-8 shrink-0 text-brand" aria-hidden="true" />
+        <div class="min-w-[14rem] flex-1">
+          <h2 class="font-semibold">Alerts on this phone</h2>
+          <p class="text-sm text-gray-600">Get a notification on this device when something happens on your account — a deposit, a loan update, a request to guarantee — even when the app is closed.</p>
+          <p v-if="pushError" class="mt-2 text-sm text-red-700" role="alert">{{ pushError }}</p>
+          <div class="mt-3">
+            <p v-if="pushState === 'denied'" class="text-sm text-amber-800">Alerts are blocked for this site. Turn them on in your browser's site settings, then come back.</p>
+            <template v-else-if="pushState === 'on'">
+              <p class="text-sm font-medium text-emerald-700">On for this phone.</p>
+              <button type="button" class="btn-ghost mt-2" @click="disablePush">Turn off on this phone</button>
+            </template>
+            <button v-else type="button" class="btn-primary" :disabled="pushState === 'busy'" @click="enablePush">
+              {{ pushState === 'busy' ? 'Just a moment…' : 'Turn on alerts on this phone' }}
+            </button>
+          </div>
         </div>
       </div>
     </section>

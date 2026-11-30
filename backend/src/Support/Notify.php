@@ -37,6 +37,8 @@ final class Notify
         if ($email) {
             Outbox::afterReply();
         }
+        // A short alert to the member's phone, even when the app is closed (best-effort, after the reply)
+        Push::toMember($userId, $title, $body, $link);
     }
 
     /** @var array<int, bool> */
