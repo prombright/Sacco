@@ -47,6 +47,7 @@ async function change() {
         </RouterLink>
         <nav class="ml-6 hidden items-center gap-1 text-sm font-medium sm:flex" aria-label="Developer portal">
           <RouterLink :to="{ name: 'dev-home' }" class="rounded-lg px-3 py-2 text-navy-100/80 hover:bg-white/10 hover:text-white" exact-active-class="!bg-white/10 !text-white">All SACCOs</RouterLink>
+          <RouterLink :to="{ name: 'dev-online' }" class="rounded-lg px-3 py-2 text-navy-100/80 hover:bg-white/10 hover:text-white" active-class="!bg-white/10 !text-white">Who's online</RouterLink>
           <RouterLink :to="{ name: 'dev-log' }" class="rounded-lg px-3 py-2 text-navy-100/80 hover:bg-white/10 hover:text-white" active-class="!bg-white/10 !text-white">Portal log</RouterLink>
         </nav>
         <div class="ml-auto flex items-center gap-1">
@@ -62,6 +63,7 @@ async function change() {
       </div>
       <nav class="flex gap-1 px-4 pb-2 text-sm font-medium sm:hidden" aria-label="Developer portal">
         <RouterLink :to="{ name: 'dev-home' }" class="tap inline-flex items-center rounded-lg px-3 py-1.5 text-navy-100/80" exact-active-class="!bg-white/10 !text-white">All SACCOs</RouterLink>
+        <RouterLink :to="{ name: 'dev-online' }" class="tap inline-flex items-center rounded-lg px-3 py-1.5 text-navy-100/80" active-class="!bg-white/10 !text-white">Who's online</RouterLink>
         <RouterLink :to="{ name: 'dev-log' }" class="tap inline-flex items-center rounded-lg px-3 py-1.5 text-navy-100/80" active-class="!bg-white/10 !text-white">Portal log</RouterLink>
       </nav>
     </header>

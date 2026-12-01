@@ -265,6 +265,7 @@ $router->post('/api/dev/login', [DevController::class, 'login'], ['auth' => fals
 $router->post('/api/dev/logout', [DevController::class, 'logout'], $dev + ['before_password' => true]);
 $router->post('/api/dev/change-password', [DevController::class, 'changePassword'], $dev + ['before_password' => true]);
 $router->get('/api/dev/overview', [DevController::class, 'overview'], $dev);
+$router->get('/api/dev/online', [DevController::class, 'online'], $dev);
 $router->get('/api/dev/log', [DevController::class, 'log'], $dev);
 $router->post('/api/dev/saccos', [DevController::class, 'create'], $dev);
 $router->get('/api/dev/saccos/{id}', [DevController::class, 'show'], $dev);

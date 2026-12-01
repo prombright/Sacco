@@ -15,7 +15,6 @@ import { api, ApiError } from '@/api'
 import type { NextOfKin, User } from '@/types'
 import MemberDetails from '@/components/MemberDetails.vue'
 import NextOfKinEditor from '@/components/NextOfKinEditor.vue'
-import TwoStepCard from '@/components/TwoStepCard.vue'
 
 /** A member's own details and next of kin */
 const user = ref<User | null>(null)
@@ -199,7 +198,7 @@ onMounted(async () => {
         </div>
       </div>
     </section>
-    <TwoStepCard class="mt-6" />
+    <!-- Two-step login is turned off across the system; the setup card is not shown (dormant). -->
     <section v-if="!installed" class="card mt-6 flex flex-wrap items-center gap-4 p-5">
       <DevicePhoneMobileIcon class="h-8 w-8 text-brand" aria-hidden="true" />
       <div class="min-w-[14rem] flex-1">

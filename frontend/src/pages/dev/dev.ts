@@ -35,26 +35,49 @@ export interface SaccoStats {
   funds: { month: string; value: string }[]
 }
 
+/** Only on the all-SACCOs live view: which SACCO the person belongs to */
+export interface SaccoTag {
+  sacco?: string
+  sacco_id?: number
+  brand_color?: string
+}
+
 /** Someone active in the last few minutes */
-export interface OnlinePerson {
+export interface OnlinePerson extends SaccoTag {
   id: number
   full_name: string
   role: string
   role_label: string
   account_no: string | null
   last_seen_at: string
-  /** Only on the all-SACCOs list */
-  sacco?: string
-  sacco_id?: number
 }
 
 /** A successful sign-in: who, when, from where */
-export interface SignIn {
+export interface SignIn extends SaccoTag {
   full_name: string
   role: string
   ip: string | null
   user_agent: string | null
   created_at: string
+}
+
+/** One thing someone did, in plain words */
+export interface DevActivity extends SaccoTag {
+  actor: string
+  actor_role: string | null
+  text: string
+  ip: string | null
+  at: string
+}
+
+/** Short role name for a user role string */
+export function roleName(role: string): string {
+  return role === 'super_admin' ? 'Super admin' : role === 'admin' ? 'Admin' : role === 'staff' ? 'Staff' : 'Member'
+}
+
+/** Initials for an avatar */
+export function initials(name: string): string {
+  return name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 }
 
 export interface PortalLogRow {

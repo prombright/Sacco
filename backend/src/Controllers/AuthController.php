@@ -101,8 +101,9 @@ final class AuthController
             Response::error('Your account is not active. Please contact your SACCO office.', 403);
         }
 
-        // The password was right; with two-step login on, the code comes next
-        if ($user['totp_enabled_at']) {
+        // Two-step login is turned off across the system: nobody is asked for a code, even if they
+        // once set one up. (The code step below is kept dormant; drop "false &&" to bring it back.)
+        if (false && $user['totp_enabled_at']) {
             session_regenerate_id(true);
             $_SESSION['two_step'] = ['user' => (int) $user['id'], 'login' => $login, 'at' => time(), 'tries' => 0, 'remember' => (bool) $request->input('remember')];
             Response::ok(['two_step' => true]);

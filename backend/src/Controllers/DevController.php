@@ -553,6 +553,48 @@ final class DevController
         Response::ok(['log' => $this->platformLog(null, 200)]);
     }
 
+    /**
+     * GET /api/dev/online - live across every SACCO: who is online now, the latest things people
+     * did, and recent sign-ins. Light enough for the page to poll every half-minute.
+     */
+    public function online(Request $request): never
+    {
+        $saccos = Database::platform()->query("SELECT * FROM saccos WHERE status = 'active' ORDER BY name")->fetchAll();
+        $online = [];
+        $activity = [];
+        $signIns = [];
+        foreach ($saccos as $s) {
+            try {
+                [$on, $acts, $sis] = Tenant::actAs($s, fn (\PDO $db) => [
+                    self::onlineUsers($db),
+                    self::recentActivity($db, 12),
+                    self::recentSignIns($db, 8),
+                ]);
+            } catch (\Throwable) {
+                // A SACCO whose database can't be read is simply left out of the live view
+                continue;
+            }
+            $tag = ['sacco' => $s['name'], 'sacco_id' => (int) $s['id'], 'brand_color' => $s['brand_color']];
+            foreach ($on as $u) {
+                $online[] = $u + $tag;
+            }
+            foreach ($acts as $a) {
+                $activity[] = $a + $tag;
+            }
+            foreach ($sis as $l) {
+                $signIns[] = $l + $tag;
+            }
+        }
+        usort($online, fn ($a, $b) => strcmp((string) $b['last_seen_at'], (string) $a['last_seen_at']));
+        usort($activity, fn ($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
+        usort($signIns, fn ($a, $b) => strcmp((string) $b['created_at'], (string) $a['created_at']));
+        Response::ok([
+            'online' => array_slice($online, 0, 100),
+            'activity' => array_slice($activity, 0, 60),
+            'sign_ins' => array_slice($signIns, 0, 30),
+        ]);
+    }
+
     // --- Helpers -------------------------------------------------------------------------------
 
     /** A SACCO's headline figures (run inside Tenant::actAs) */
@@ -628,6 +670,23 @@ final class DevController
              FROM login_log l JOIN users u ON u.id = l.user_id
              WHERE l.success = 1 ORDER BY l.id DESC LIMIT $limit"
         )->fetchAll();
+    }
+
+    /** The latest things people did in this SACCO, each in plain words */
+    private static function recentActivity(\PDO $db, int $limit = 15): array
+    {
+        $rows = $db->query(
+            'SELECT a.*, u.full_name AS actor, u.role AS actor_role
+             FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+             ORDER BY a.id DESC LIMIT ' . $limit
+        )->fetchAll();
+        return array_map(fn ($r) => [
+            'actor' => $r['actor'] ?? (str_starts_with($r['action'], 'platform.') ? 'System provider' : 'System'),
+            'actor_role' => $r['actor_role'],
+            'text' => Activity::describe($r),
+            'ip' => $r['ip'],
+            'at' => $r['created_at'],
+        ], $rows);
     }
 
     /** Writes a change to the platform log and the SACCO's audit log, and tells its office */

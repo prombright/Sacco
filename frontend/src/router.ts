@@ -129,6 +129,7 @@ const router = createRouter({
       meta: { dev: true },
       children: [
         { path: '', name: 'dev-home', component: () => import('@/pages/dev/DevHomePage.vue'), meta: { dev: true } },
+        { path: 'online', name: 'dev-online', component: () => import('@/pages/dev/DevOnlinePage.vue'), meta: { dev: true } },
         { path: 'saccos/:id(\\d+)', name: 'dev-sacco', component: () => import('@/pages/dev/DevSaccoPage.vue'), meta: { dev: true } },
         { path: 'log', name: 'dev-log', component: () => import('@/pages/dev/DevLogPage.vue'), meta: { dev: true } },
       ],

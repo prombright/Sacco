@@ -89,6 +89,9 @@ final class Auth
      */
     public static function twoStepMissing(?array $user = null): ?string
     {
+        // Two-step login is turned off across the system: nobody is ever required to set it up.
+        // (The rule below is kept dormant; remove this line to bring the requirement back.)
+        return null;
         $user ??= self::user();
         if (!$user || !in_array($user['role'], Roles::OFFICE, true) || \Sacco\Support\Settings::get('office_two_step', 'no') !== 'yes') {
             return null;
@@ -104,7 +107,8 @@ final class Auth
     /** Whether a member login may open an office account under the two-step rule */
     public static function memberMayOpenOffice(array $member): bool
     {
-        return \Sacco\Support\Settings::get('office_two_step', 'no') !== 'yes' || !empty($member['totp_enabled_at']);
+        // Two-step login is off across the system, so a member may always open their office account.
+        return true;
     }
 
     /**
