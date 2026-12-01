@@ -188,19 +188,16 @@ final class Loans
     }
 
     /**
-     * What a member can borrow now: multiplier x savings, minus what they owe or have applied for
-     * (leaving out $exceptLoanId, when judging that loan itself).
-     *
-     * @return array{savings: int, owed: int, limit: int, limit_percent: int} cents (limit_percent: 100, or less for a slow payer)
-     */
-    /**
-     * How much a member may borrow now. The room is the loan type's multiple (e.g. 2x) of their
-     * savings less what they still owe: 2 x (savings - owed). With 10M saved and 4M still owed on a
-     * loan, that is 12M; owing as much as they saved (or more) leaves no room until they repay.
+     * How much a member may borrow now: the loan type's multiple (e.g. 2x) of their savings, then
+     * less what they still owe - (multiplier x savings) - owed. With 10M saved and 4M still owed on
+     * a loan at 2x, that is 20M - 4M = 16M; room runs out only once they owe as much as that
+     * multiple of their savings (here 20M), not merely as much as their savings.
      * $exceptLoanId: a loan left out of what is owed (the application being looked at itself).
      * $topUp: a loan the new one replaces (a top-up): the new loan may be what clears it plus the
-     * room (10M saved, 4M owed: up to 4M + 12M = 16M, 12M of it new money). A slow payer gets
+     * room (10M saved, 4M owed: up to 4M + 16M = 20M, 16M of it new money). A slow payer gets
      * part of the room (see Credit).
+     *
+     * @return array{savings: int, owed: int, limit: int, room: int, to_clear: int, limit_percent: int} cents (limit_percent: 100, or less for a slow payer)
      */
     public static function eligibility(int $userId, ?int $exceptLoanId = null, ?int $productId = null, ?int $topUp = null): array
     {
@@ -210,7 +207,8 @@ final class Loans
         $multiplier = (int) Money::parse(self::productRules($db, $productId)['savings_multiplier']); // "2" -> 200
         // A slow payer may borrow only part of the usual limit (see Credit)
         $percent = Credit::limitPercent($db, $userId);
-        $room = intdiv(intdiv(max(0, $savings - $owed) * $multiplier, 100) * $percent, 100);
+        // The multiple of their savings first, then take off what they owe: (multiplier x savings) - owed
+        $room = intdiv(max(0, intdiv($savings * $multiplier, 100) - $owed) * $percent, 100);
         $toClear = $topUp ? self::settlementQuote($db, $topUp)['amount'] : 0;
         return ['savings' => $savings, 'owed' => $owed, 'limit' => $room + $toClear, 'room' => $room, 'to_clear' => $toClear, 'limit_percent' => $percent];
     }

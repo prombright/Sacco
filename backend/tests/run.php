@@ -303,7 +303,7 @@ try {
         \Sacco\Support\Settings::set('loan_rolling_from', '2026-11-01');
 
         echo "
-How much can be borrowed: 2 x (savings - still owed)
+How much can be borrowed: (2 x savings) - still owed
 ";
         $dan = $member('Dan Test', '914');
         $post($dan, 'savings', 'deposit', 1_000_000);
@@ -312,12 +312,15 @@ How much can be borrowed: 2 x (savings - still owed)
         check('No loan: 2 x savings (2,000,000)', $e['limit'] === 200_000_000, ugx($e['limit']));
         $danLoan = $loanOf($dan, 400_000, 10, '1.00', date('Y-m-d'));
         $e = Loans::eligibility($dan, null, $product);
-        check('With 400,000 owed: 2 x (1,000,000 - 400,000) = 1,200,000', $e['limit'] === 120_000_000, ugx($e['limit']));
+        check('With 400,000 owed: (2 x 1,000,000) - 400,000 = 1,600,000', $e['limit'] === 160_000_000, ugx($e['limit']));
         $t = Loans::eligibility($dan, null, $product, (int) $danLoan['id']);
-        check('A top-up: what clears the old loan + 1,200,000 new money', $t['limit'] === $t['to_clear'] + 120_000_000 && $t['to_clear'] >= 40_000_000, ugx($t['limit']));
+        check('A top-up: what clears the old loan + 1,600,000 new money', $t['limit'] === $t['to_clear'] + 160_000_000 && $t['to_clear'] >= 40_000_000, ugx($t['limit']));
         $loanOf($dan, 700_000, 10, '1.00', date('Y-m-d'));
         $e = Loans::eligibility($dan, null, $product);
-        check('Owing more than saved (1,100,000 against 1,000,000): nothing more', $e['limit'] === 0, ugx($e['limit']));
+        check('Owing 1,100,000 (more than saved) still leaves room: 2,000,000 - 1,100,000 = 900,000', $e['limit'] === 90_000_000, ugx($e['limit']));
+        $loanOf($dan, 1_000_000, 10, '1.00', date('Y-m-d'));
+        $e = Loans::eligibility($dan, null, $product);
+        check('Only once owed passes 2 x savings (owing 2,100,000) is there nothing more', $e['limit'] === 0, ugx($e['limit']));
 
         echo "
 Guarantors: one is enough when they cover it; less means asking someone else for the rest

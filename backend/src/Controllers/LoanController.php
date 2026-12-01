@@ -1264,8 +1264,8 @@ final class LoanController
         $checks[] = [
             'label' => 'Within their loan limit',
             'level' => $amount <= $e['limit'] ? 'pass' : 'fail',
-            'detail' => "Limit " . number_format($e['limit'] / 100) . " ({$rules['savings_multiplier']} × (savings " . number_format($e['savings'] / 100)
-                . ($e['owed'] ? ' − ' . number_format($e['owed'] / 100) . ' still owed' : '') . ')'
+            'detail' => "Limit " . number_format($e['limit'] / 100) . " ({$rules['savings_multiplier']} × savings " . number_format($e['savings'] / 100)
+                . ($e['owed'] ? ' − ' . number_format($e['owed'] / 100) . ' still owed' : '')
                 . ($e['to_clear'] ? ' + ' . number_format($e['to_clear'] / 100) . ' to clear the loan it tops up' : '') . '); asking for ' . number_format($amount / 100) . '.',
         ];
 
