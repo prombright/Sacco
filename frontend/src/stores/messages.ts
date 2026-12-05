@@ -2,6 +2,17 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api'
 
+/** The number on the app icon (installed app only). Best-effort: unsupported browsers just ignore it. */
+function syncBadge(n: number) {
+  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+  try {
+    if (n > 0) nav.setAppBadge?.(n)
+    else nav.clearAppBadge?.()
+  } catch {
+    /* the badge is a nicety; ignore if the browser refuses */
+  }
+}
+
 export interface Message {
   id: number
   title: string
@@ -32,6 +43,7 @@ export const useMessages = defineStore('messages', () => {
       const res = await api.get<{ notifications: Message[]; unread: number }>('/me/notifications?limit=30')
       items.value = res.notifications
       unread.value = res.unread
+      syncBadge(res.unread) // keep the app-icon count in step with the bell (and clear it when read)
       const newest = res.notifications[0]
       if (newest) {
         // New since the last check, or (on logging in) one that arrived in the last ten minutes
@@ -90,6 +102,7 @@ export const useMessages = defineStore('messages', () => {
     items.value = []
     unread.value = 0
     banner.value = null
+    syncBadge(0) // clear the app-icon count on logout
   }
 
   async function markRead(ids?: number[]) {

@@ -1,1 +1,0 @@
-import{d as s,c as a,n as t,t as l,o as n}from"./index-DDtQqBPS.js";const p=s({__name:"StatusBadge",props:{label:{},styleClass:{}},setup(e){return(o,c)=>(n(),a("span",{class:t(["inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",e.styleClass])},l(e.label),3))}});export{p as _};

@@ -1,6 +1,6 @@
 // The app on phones: opens fast and from the home screen. Members' data is never stored here -
 // the API always goes to the server; only the app's own files are kept.
-const VERSION = 'sacco-app-v4'
+const VERSION = 'sacco-app-v5'
 const BASE = new URL(self.registration.scope).pathname
 
 self.addEventListener('install', (event) => {
@@ -72,14 +72,24 @@ self.addEventListener('push', (event) => {
   }
   const title = data.title || 'SMACON SACCO'
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || '',
-      icon: BASE + 'brand/icon-192.png',
-      badge: BASE + 'brand/favicon-64.png',
-      data: { link: data.link || null },
-      tag: 'sacco-message',
-      renotify: true,
-    }),
+    (async () => {
+      // Put the unread count on the app icon (installed app only; a no-op elsewhere)
+      if (typeof data.count === 'number' && self.navigator && 'setAppBadge' in self.navigator) {
+        try {
+          data.count > 0 ? await self.navigator.setAppBadge(data.count) : await self.navigator.clearAppBadge()
+        } catch (e) {
+          /* the badge is a nicety; never let it stop the alert */
+        }
+      }
+      await self.registration.showNotification(title, {
+        body: data.body || '',
+        icon: BASE + 'brand/icon-192.png',
+        badge: BASE + 'brand/favicon-64.png',
+        data: { link: data.link || null },
+        tag: 'sacco-message',
+        renotify: true,
+      })
+    })(),
   )
 })
 

@@ -75,10 +75,17 @@ final class Push
         if (!$subs) {
             return;
         }
+        // How many unread, so the phone can put that number on the app icon. Mirrors the bell:
+        // a member doesn't count office notices. The just-sent message is already saved, so it's in.
+        $role = (string) $db->query('SELECT role FROM users WHERE id = ' . (int) $userId)->fetchColumn();
+        $only = $role === 'member' ? " AND kind <> 'accountability'" : '';
+        $c = $db->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL' . $only);
+        $c->execute([$userId]);
         $payload = json_encode([
             'title' => $title,
             'body' => mb_substr($body, 0, 300),
             'link' => $link,
+            'count' => (int) $c->fetchColumn(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         foreach ($subs as $sub) {
